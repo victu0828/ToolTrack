@@ -1,392 +1,392 @@
-# ToolTrack：機台問題與量產追蹤系統
+# ToolTrack: tool issue and production tracking
 
-單人使用的 Windows 桌面程式，資料存在單一 SQLite 檔，不使用雲端。分成五個模組：
+A single-user Windows desktop application. All data lives in one SQLite file on the local machine; nothing goes to the cloud. It has five modules:
 
-| 分頁 | 用途 |
+| Tab | Purpose |
 |---|---|
-| Issues 問題紀錄 | 機台錯誤與異常的紀錄、追蹤、各狀態持續時間統計 |
-| Runs 量產追蹤 | 每片 wafer 的跑貨與重測時間 |
-| SAT 測試 | SAT、Qualification、Verification、Test case 等測試，一筆一筆追蹤狀態與結果 |
-| Events 事件 | 不分機台的整體事件，例如等 Fab 前段 wafer 準備量產、新機台準備 move-in |
-| Actions 待辦 | 待辦事項清單，一列一件事，分類與欄位可以自己定義 |
+| Issues | Record and follow tool errors and anomalies, with time spent in each status |
+| Runs | Run and retest times for each wafer |
+| SAT | SAT, qualification, verification and other test cases, each tracked to a status and a result |
+| Events | Work that is not tied to one tool, such as waiting for front-end wafers before production or preparing a new tool for move-in |
+| Actions | A to-do list, one line per task, with your own categories and fields |
 
-介面有中文與英文，在「檔案 → 設定 → 一般」切換。
+The interface is available in Traditional Chinese (default) and English; switch under **File → Settings → General**.
 
 ---
 
-## 1. 在 Windows 上開始使用
+## 1. Getting started on Windows
 
-需要 Python 3.10 以上（建議 3.11 或更新）。在命令列輸入 `python --version` 可以確認。
+Requires Python 3.10 or later (3.11 or newer recommended). Check with `python --version` at a command prompt.
 
-| 想做的事 | 做法 |
+| To do this | Do this |
 |---|---|
-| 直接執行程式 | 雙擊 `run.bat` |
-| 打包成 exe | 雙擊 `build_exe.bat` |
-| 跑自動測試 | 雙擊 `run_tests.bat` |
+| Run the program | Double-click `run.bat` |
+| Build an .exe | Double-click `build_exe.bat` |
+| Run the automated tests | Double-click `run_tests.bat` |
 
-第一次執行任何一個 `.bat` 都會自動建立 `.venv` 資料夾並用 pip 安裝需要的套件，需要幾分鐘和網路連線。之後就不用再裝。
+The first time you run any of the `.bat` files, it creates a `.venv` folder and installs the required packages with pip. This takes a few minutes and needs an internet connection; after that nothing more is installed.
 
-### 打包成 exe
+### Building an .exe
 
-雙擊 `build_exe.bat`，完成後程式在：
+Double-click `build_exe.bat`. When it finishes, the program is at:
 
 ```
 dist\ToolTrack\ToolTrack.exe
 ```
 
-- 要拿到別台電腦用，**複製整個 `dist\ToolTrack` 資料夾**，那台電腦不需要安裝 Python。
-- 打包完會自動把程式開起來檢查一次（視窗會閃一下就關掉），確認資料庫建立、時區、匯出都正常。
-- 採用 onedir 模式（一個資料夾），啟動較快，也較不容易被防毒軟體誤判。公司電腦若有防毒或軟體白名單，可能需要請 IT 放行。
-- 打包只能在 Windows 上做，產生的 exe 也只能在 Windows 上執行。
+- To use it on another PC, **copy the whole `dist\ToolTrack` folder**. That PC does not need Python.
+- After building, the script starts the program once as a check (a window flashes and closes) to confirm that the database, time zone and export all work.
+- The build uses onedir mode (one folder), which starts faster and is less likely to be flagged by antivirus software. On a managed PC with antivirus or an application allowlist, IT may need to approve it.
+- Builds can only be made on Windows, and the resulting .exe runs only on Windows.
 
-### 第一次開啟後
+### After the first start
 
-到「檔案 → 設定」依序建立：
+Under **File → Settings**, set these up in order:
 
-1. **機台**：機台編號（建立後不能改名）
-2. **往來對象**：客戶、ATE 廠商、原廠的名稱，各自選一個類型
-3. **分類樹**：問題分類，可以一直往下分
-4. **測試大分類** 與 **測試範本**：SAT 分頁用的大分類與預先定義的標準測試
-5. **事件類型** 與 **事件階段**：Events 分頁用的類型，以及每種類型自己的階段清單
-6. **Action 分類** 與 **Action 自訂欄位**：Actions 分頁用的分類，以及想多加的欄位（不建也可以直接用）
-7. 需要的話再調整 **對象類型** 與 **Pending 原因**
+1. **Tools**: tool IDs (an ID cannot be renamed once created)
+2. **Parties**: customers, ATE vendors and equipment makers, each with a type
+3. **Categories**: an issue category tree, as deep as you need
+4. **Test categories** and **Test templates**: categories and predefined standard tests for the SAT tab
+5. **Event types** and **Event stages**: types for the Events tab, each with its own list of stages
+6. **Action categories** and **Action custom fields**: categories for the Actions tab and any extra fields you want (optional)
+7. If needed, adjust **Party types** and **Pending reasons**
 
 ---
 
-## 2. 資料放在哪裡
+## 2. Where the data is stored
 
-預設都在 `%APPDATA%\ToolTrack\`（在檔案總管的網址列貼上這串就能打開）：
+By default everything is in `%APPDATA%\ToolTrack\` (paste this into the File Explorer address bar to open it):
 
-| 檔案 | 內容 |
+| File | Contents |
 |---|---|
-| `ToolTrack.db` | 資料庫，所有資料都在這一個檔 |
-| `backups\` | 備份 |
-| `config.json` | 設定（時區、語言、路徑、視窗大小等） |
-| `tooltrack.log` | 記錄檔，程式出錯時看這裡 |
+| `ToolTrack.db` | The database; all data is in this one file |
+| `backups\` | Backups |
+| `config.json` | Settings (time zone, language, paths, window size and so on) |
+| `tooltrack.log` | Log file; look here when something goes wrong |
 
-資料庫與備份資料夾的位置都可以在設定頁更改。
+The locations of the database and the backup folder can both be changed in Settings.
 
-### 備份與還原
+### Backup and restore
 
-SQLite 的資料庫就是一個檔案，備份就是替這個檔案做一份完整的副本。
+An SQLite database is a single file, so a backup is a complete copy of that file.
 
-| 種類 | 時機 | 檔名結尾 | 會自動清除嗎 |
+| Kind | When | File name ends with | Deleted automatically? |
 |---|---|---|---|
-| 自動備份 | 每天啟動時一份（同一天重複啟動只留最新的） | `_auto.db` | 只保留最近 N 份（預設 10） |
-| 升級前備份 | 新版程式要升級資料庫結構之前 | `_pre-migration-XXXX.db` | 不會 |
-| 手動備份 | 檔案 → 立即備份 | `_manual.db` | 不會 |
-| 匯入前備份 | 檔案 → 匯入資料（CSV）取代資料之前 | `_pre-import.db` | 不會 |
+| Automatic | Once a day at startup (repeated starts on the same day keep only the latest) | `_auto.db` | Only the latest N are kept (default 10) |
+| Before upgrade | Before a new version upgrades the database structure | `_pre-migration-XXXX.db` | No |
+| Manual | File → Back up now | `_manual.db` | No |
+| Before import | Before File → Import data (CSV) replaces the data | `_pre-import.db` | No |
 
-建議在設定頁把備份資料夾改到網路磁碟或有同步的資料夾，電腦硬碟壞了備份才還在。
+It is a good idea to point the backup folder at a network drive or a synced folder in Settings, so the backups survive a failed hard drive.
 
-**還原**：關掉程式，把想要的備份檔複製到資料庫的位置，改名為 `ToolTrack.db` 蓋掉原本的檔案，再開啟程式。
+**To restore**: close the program, copy the backup you want to the database location, rename it to `ToolTrack.db` to replace the existing file, and start the program again.
 
-### 把資料搬到另一台電腦（CSV）
+### Moving the data to another PC (CSV)
 
-平常資料存在 `ToolTrack.db`，要轉移時用一個 CSV 檔帶走：
+Day to day, the data lives in `ToolTrack.db`. To move it, export it to a single CSV file:
 
-1. 舊電腦：檔案 → **匯出資料（CSV）**，存成一個檔（預設檔名像 `ToolTrack_data_2026-W50_2026-12-11.csv`）。
-2. 新電腦：裝好**相同版本**的 ToolTrack 並開啟一次，檔案 → **匯入資料（CSV）**，選那個檔。
+1. On the old PC: File → **Export data (CSV)** and save the file (the default name looks like `ToolTrack_data_2026-W50_2026-12-11.csv`).
+2. On the new PC: install **the same version** of ToolTrack, start it once, then File → **Import data (CSV)** and choose the file.
 
-注意：
+Notes:
 
-- 匯入會用檔案的內容**取代**新電腦上目前的全部資料（不是合併）。匯入前會先問一次，並自動備份一份（檔名結尾 `_pre-import.db`，不會自動清除）。
-- 兩邊的資料庫結構版本要相同（說明 → 關於 可以看到）。不同的話會拒絕匯入，請先把兩邊更新到同一版。
-- 檔案不對、欄位不符或內容互相對不上時，會說明原因，資料庫維持原狀。
-- 這個檔包含所有資料表，每張表一段：`#table,表名`、欄位名稱、資料。空值寫成 `\N`。可以用 Excel 或記事本打開來看，但**不要用 Excel 改過再存檔**，Excel 會自己改掉前面有 0 的編號與時間格式。
-- 設定（時區、語言、欄寬等）不在這個檔裡，它們在 `config.json`。
+- Import **replaces** all data on the new PC with the contents of the file; it does not merge. You are asked to confirm first, and a backup is made automatically (ending in `_pre-import.db`, never deleted automatically).
+- Both databases must have the same structure version (shown under Help → About). If they differ, the import is refused; update both PCs to the same version first.
+- If the file is wrong, the columns do not match or the contents are inconsistent, the program explains why and leaves the database unchanged.
+- The file contains every table, one section per table: `#table,table_name`, then the column names, then the rows. Empty values are written as `\N`. You can open it in Excel or Notepad to look, but **do not edit and save it in Excel**: Excel changes IDs with leading zeros and time formats on its own.
+- Settings (time zone, language, column widths and so on) are not in this file; they are in `config.json`.
 
 ---
 
-## 3. 功能說明
+## 3. Features
 
 ### Issues
 
-- 狀態：Open / In Progress / Pending / Monitoring / Closed / Cancelled，任何狀態之間都可以互轉。
-- 狀態選 Pending 時必須選原因；原因有連結類型時（例如「等客戶（Fab）」），要再選一個該類型的對象。機台有設預設對象且類型相符時會自動帶入。
-- 狀態用「更新狀態／進度」按鈕改，每次改狀態或補充進度都會寫一筆紀錄。時間預設為現在，可以改成過去的時間（事後補登），但不能比上一筆紀錄早，也不能是未來。
-- 清單上方的「檢視」可切換：未關閉、Pending 清單、久未更新、全部；搭配「機台」篩選就是單台機台的歷史。超過門檻天數沒有新紀錄的 issue 會標成紅色。
-- 點選一筆 issue，右邊顯示時間軸、各狀態持續時間與完整紀錄。雙擊紀錄可以修正時間或說明。
-- 「時間統計」子頁：依機台、分類、子模組、日期區間計算各指標的平均與中位數、Pending 原因排行、各對象卡住時間，可匯出。
-- 所有時間統計都是每次從紀錄即時計算，資料庫不儲存統計結果。
+- Statuses: Open / In Progress / Pending / Monitoring / Closed / Cancelled. Any status can change to any other.
+- Choosing Pending requires a reason. If the reason is linked to a party type (for example, waiting for the customer fab), you also pick a party of that type. If the tool has a default party of the matching type, it is filled in automatically.
+- Status is changed with **Update status / progress**. Every status change or progress note writes a log entry. The time defaults to now and can be set to an earlier time (for entries recorded after the fact), but not earlier than the previous entry and not in the future.
+- **View** above the list switches between open issues, the Pending list, stale issues and all issues; combined with the **Tool** filter it shows the history of one tool. Issues with no new entry for longer than the threshold are shown in red.
+- Selecting an issue shows its timeline, the time spent in each status and the full log on the right. Double-click a log entry to correct its time or note.
+- The **Time statistics** sub-tab computes averages and medians for each metric by tool, category, sub-module and date range, ranks Pending reasons and shows how long each party held things up. It can be exported.
+- All time statistics are computed live from the log; the database stores no statistics.
 
 ### Runs
 
-- 上半是跑貨清單，下半是選取那一片的重測紀錄。
-- 自動計算：跑貨時間、重測等待時間、重測時間。只算時間，不做良率分析。
-- 日期預設依開始時間自動帶入，也可以手動指定。
-- 「由這片開 Issue」會開啟新增 Issue 的視窗並自動連結。
+- The upper half lists runs; the lower half shows the retests of the selected wafer.
+- Calculated automatically: run time, wait time before retest and retest time. Only times are calculated; there is no yield analysis.
+- The date defaults to the date of the start time and can be set by hand.
+- **Open issue for this wafer** opens a new-issue dialog that is already linked to the run.
 
-### SAT 測試
+### SAT
 
-操作方式和 Issues 分頁相同，一筆測試 = 一個測試項目、一個結果。
+Works the same way as the Issues tab: one test is one test item with one result.
 
-- 每筆測試有：機台、大分類、測試名稱、「要做什麼」的描述、狀態、結果（Pass / Fail / NA）、結果說明、下一步。
-- **大分類**：預設有 SAT、Qualification、Verification、Test case，可在「設定 → 測試大分類」自己新增、改名、停用。
-- **範本**：在「設定 → 測試範本」把預先定義好的標準測試輸入進去（名稱與預設描述）。
-  - 新增測試時選範本，名稱與描述自動帶入，帶入後仍可自己修改。
-  - 選「（自訂，自己寫）」就完全自己寫，適合非標準的測試。
-  - 「從範本批次新增」：選機台與大分類，一次把勾選的範本各開成一筆。
-- **狀態與時間**：六個狀態、Pending 原因與等誰、每次變更的紀錄、時間軸、各狀態持續時間、久未更新標紅，全部和 Issue 相同。
-- **結果**：在「更新狀態／結果」裡填。關閉（Closed）前必須先有結果；只改結果不改狀態時不用另外寫說明，紀錄會自動註記 `Result: …`。
-- 清單可依大分類、結果篩選，也可依大分類、機台、狀態、結果、Pending 原因分組。
-- 「時間統計」子頁除了平均與中位數，還會顯示 Pass / Fail / NA / 未填各幾筆。
-- 「為這筆測試開 Issue」會開啟新增 Issue 的視窗並自動連結。
-- 測試不提供刪除，開錯的請改成 Cancelled。
+- Each test has a tool, a category, a test name, a description of what to do, a status, a result (Pass / Fail / NA), a result note and a next step.
+- **Categories**: SAT, Qualification, Verification and Test case by default. Add, rename or deactivate them under Settings → Test categories.
+- **Templates**: enter predefined standard tests (name and default description) under Settings → Test templates.
+  - When adding a test, choose a template to fill in the name and description; both can still be edited.
+  - Choose **(custom, write your own)** to write everything yourself, for non-standard tests.
+  - **Add from templates**: choose a tool and a category, and one test is opened for each template you tick.
+- **Status and time**: the six statuses, Pending reasons and who is being waited on, the log of every change, the timeline, time in each status and the red mark for stale items all work exactly as for issues.
+- **Result**: entered under **Update status / result**. A test must have a result before it can be closed. Changing only the result needs no extra note; the log records `Result: …` automatically.
+- The list can be filtered by category and result, and grouped by category, tool, status, result or Pending reason.
+- Besides averages and medians, **Time statistics** shows how many tests are Pass, Fail, NA or not yet filled in.
+- **Open issue for this test** opens a new-issue dialog that is already linked to the test.
+- Tests cannot be deleted; set one opened by mistake to Cancelled.
 
-### Events 事件
+### Events
 
-登記不屬於單一機台的事，或機台還沒建檔之前的事。操作方式和 Issues 分頁相同。
+For work that does not belong to a single tool, or that happens before a tool has been registered. Works the same way as the Issues tab.
 
-- 每筆事件有：類型、標題、描述、狀態、階段、預定日期、相關對象、相關機台、下一步。**相關對象、相關機台、預定日期、階段都可以不填。**
-- **類型**：預設有 量產準備、Move-in、pre-SAT、SAT、其他，可在「設定 → 事件類型」自己新增、改名、停用。
-- **狀態與時間**：六個狀態、Pending 原因與等誰、每次變更的紀錄、時間軸、各狀態持續時間、久未更新標紅，全部和 Issue 相同。Pending 要選對象時，會優先帶入這件事的相關對象。
-- **階段**：每種類型有自己的階段清單，在「設定 → 事件階段」維護，照「排序」由小到大排列。
-  - Move-in 預設有 規劃、到廠、安裝、pre-SAT、SAT、交機；其他類型預設沒有階段，需要再自己加。
-  - 階段在「更新狀態／階段」裡改，和改狀態一樣會寫一筆紀錄（說明自動帶上 `Stage: 舊 → 新`），只改階段時不用另外寫說明。
-  - 詳細頁的指標表格最下面會列出每個階段累計停留多久；事件結束後不再累計。
-  - 階段可以往回改，也可以清空；狀態和階段互相獨立，不會自動連動。
-- **預定日期**：過了預定日期還沒結束（不是 Closed 或 Cancelled）的事件整列標紅，「檢視」選「已過預定日期」可以只看這些。預定日期當天不算過期。
-- 清單可依類型、機台篩選，也可依類型、狀態、階段、相關對象、機台、Pending 原因分組。
-- 「時間統計」子頁和 Issues 相同，另外顯示有幾筆已過預定日期。
-- 事件不提供刪除，開錯的請改成 Cancelled。
-- 編輯事件時如果換了類型，原本的階段不屬於新類型，會自動清空並留下一筆紀錄。
+- Each event has a type, title, description, status, stage, planned date, related party, related tool and next step. **Related party, related tool, planned date and stage are all optional.**
+- **Types**: production preparation, move-in, pre-SAT, SAT and other by default. Add, rename or deactivate them under Settings → Event types.
+- **Status and time**: the six statuses, Pending reasons and who is being waited on, the log of every change, the timeline, time in each status and the red mark for stale items all work exactly as for issues. When Pending needs a party, the event's related party is offered first.
+- **Stages**: each type has its own list of stages, maintained under Settings → Event stages and shown in ascending sort order.
+  - Move-in has planning, arrival, installation, pre-SAT, SAT and handover by default; other types start with no stages, and you add your own.
+  - The stage is changed under **Update status / stage**. Like a status change, it writes a log entry (with `Stage: old → new` added to the note automatically); changing only the stage needs no extra note.
+  - The bottom of the metrics table in the detail view lists the total time spent in each stage; nothing more accumulates after the event ends.
+  - A stage can be moved back or cleared. Status and stage are independent and never change each other.
+- **Planned date**: events past their planned date and not yet finished (not Closed or Cancelled) are shown in red, and **View → Overdue** shows only those. The planned date itself does not count as overdue.
+- The list can be filtered by type and tool, and grouped by type, status, stage, related party, tool or Pending reason.
+- **Time statistics** works as for issues and also shows how many events are overdue.
+- Events cannot be deleted; set one opened by mistake to Cancelled.
+- If you change an event's type while editing it, its stage no longer belongs to the new type, so it is cleared and a log entry is written.
 
-### Actions 待辦
+### Actions
 
-簡單的待辦清單，一列一件要做的事。
+A simple to-do list, one line per task.
 
-**新增有三種方式：**
+**Three ways to add:**
 
-| 方式 | 怎麼做 |
+| Method | How |
 |---|---|
-| 快速新增（最上面那一列） | 機台打號碼、內容打完按 Enter。機台與分類會留著，可以連續打好幾筆 |
-| 新增 Action… | 開對話框，可以一併填負責人、期限、自訂欄位，內容可以寫多行 |
-| 貼上多行新增… | 選好機台、分類等，把好幾行文字貼進去，每一行變成一筆。空行略過，行首的「-」「•」「☐」「1.」「2)」會自動拿掉 |
+| Quick add (the top row) | Type the tool number and the task, then press Enter. Tool and category stay filled in, so you can enter several in a row |
+| New action… | Opens a dialog where you can also set the owner, due date and custom fields; the task can span several lines |
+| Paste several lines… | Choose the tool, category and so on, then paste several lines of text; each line becomes one action. Blank lines are skipped, and leading "-", "•", "☐", "1." or "2)" are removed |
 
-**機台欄位只要打號碼：**
+**The tool field only needs a number:**
 
-- 打 `3` 會找編號裡最後一組數字是 3 的機台，例如 `PRB-03`、`T3`。前面的 0 不用打。
-- 也可以打完整編號、編號的開頭或其中一段（不分大小寫），或直接從下拉清單挑。
-- 不指定機台就留白。
-- 打的字同時符合好幾台（例如同時有 `PRB-03` 和 `CP-03`），或找不到，會提示是哪幾台，請多打幾個字；程式不會自己猜一台。
+- Typing `3` finds the tool whose ID ends in the number 3, for example `PRB-03` or `T3`. Leading zeros are not needed.
+- You can also type the full ID, its beginning or any part of it (case-insensitive), or pick from the drop-down list.
+- Leave it empty for no tool.
+- If what you type matches several tools (for example both `PRB-03` and `CP-03`), or none, the program tells you which and asks for more characters. It never guesses.
 
-**完成：** 點清單第一欄的方格（☐）就標記完成並記下時間，再點一次取消。也可以用「標記完成／取消完成」按鈕或右鍵選單。完成的項目顯示成灰色，「顯示」選「未完成」時不會出現。
+**Done:** click the box (☐) in the first column to mark a task done and record the time; click again to undo. The toolbar button and the right-click menu do the same. Done tasks are greyed out and hidden when **Show** is set to Open.
 
-**期限：** 過了期限還沒完成，期限會顯示成紅色粗體（期限當天不算過期）。清單上方會顯示未完成與已過期限的數量。未完成的項目依期限由近到遠排列，沒有期限的排最後。
+**Due dates:** a task past its due date and not done shows the date in bold red (the due date itself does not count as overdue). The counts of open and overdue tasks are shown above the list. Open tasks are sorted by due date, nearest first, with undated tasks last.
 
-**修改與刪除：** 雙擊（第一欄以外）或按「編輯 Action」，每個欄位都可以改，包含是否完成、完成時間、建立時間。Action 可以刪除，會先確認。
+**Editing and deleting:** double-click a row (outside the first column) or click **Edit action**. Every field can be changed, including done, completion time and creation time. Actions can be deleted after confirmation.
 
-**自己定義的部分：**
+**What you define yourself:**
 
-- 內容是自由文字。
-- **分類**：在「設定 → Action 分類」新增、改名、停用。程式沒有預設分類。
-- **自訂欄位**：在「設定 → Action 自訂欄位」加上自己的欄位（例如 Lot、優先度、會議）。每個欄位在清單上多一欄，新增與編輯的對話框也會多一格，內容自由填寫，可以搜尋，匯出與報告也會帶出來。停用後欄位隱藏，已經填的內容保留，重新啟用就回來。欄位只有文字一種，沒有下拉選項或數字格式。
+- The task is free text.
+- **Categories**: add, rename or deactivate them under Settings → Action categories. There are no built-in categories.
+- **Custom fields**: add your own fields under Settings → Action custom fields (for example lot, priority or meeting). Each field adds a column to the list and a box to the add and edit dialogs; the content is free text, searchable, and included in exports and reports. Deactivating a field hides it but keeps what was entered, and reactivating brings it back. Fields are text only, with no drop-down lists or number formats.
 
-### 存了之後怎麼改
+### Changing saved data
 
-Issues、Runs、SAT、Events 四個分頁已經儲存的資料都可以再改，分成兩種（Actions 的改法見上一節）：
+Saved data on the Issues, Runs, SAT and Events tabs can always be changed, in two ways (for Actions, see the previous section):
 
-| 要改什麼 | 怎麼改 |
+| What to change | How |
 |---|---|
-| 內容（描述、機台、分類、子模組、標題、預定日期、下一步、開立時間…） | 選那一筆按「編輯內容」，或直接在清單上**雙擊**。Runs 是「編輯跑貨」「編輯重測」 |
-| 狀態、Pending 原因與等誰、測試的結果、事件的階段 | 按「更新狀態／進度」（SAT 是「更新狀態／結果」，Events 是「更新狀態／階段」）。這些會留下紀錄，所以和內容分開 |
-| 某一筆紀錄的狀態、Pending 原因、對象、時間、說明（事件還有階段） | 在右邊的紀錄表格選那一筆，按「編輯這筆紀錄」或雙擊 |
-| 多記了一筆、或整筆記錯 | 在紀錄表格選那一筆，按「刪除這筆紀錄」。開立紀錄不能刪 |
+| Details (description, tool, category, sub-module, title, planned date, next step, opening time…) | Select the item and click **Edit details**, or **double-click** it in the list. On Runs the buttons are **Edit run** and **Edit retest** |
+| Status, Pending reason and who is being waited on, a test's result, an event's stage | Click **Update status / progress** (**Update status / result** for SAT, **Update status / stage** for Events). These leave a log entry, so they are kept apart from the details |
+| The status, Pending reason, party, time or note of one log entry (and the stage, for events) | Select the entry in the log table on the right and click **Edit this record**, or double-click it |
+| An extra entry, or an entry that is wrong as a whole | Select it in the log table and click **Delete this record**. The opening entry cannot be deleted |
 
-- 在清單或紀錄表格上按**右鍵**，會列出能對那一筆做的所有動作。
-- 編輯或刪除紀錄之後，整串紀錄會自動重新整理：每一筆的「原狀態」等於前一筆的新狀態，項目目前的狀態等於最後一筆紀錄，時間軸與時間統計依改過的紀錄重算。
-- 編輯紀錄的規則和更新狀態時相同：Pending 要選原因，有連結類型的原因要選對象，時間要在前後兩筆紀錄之間。
-- 紀錄的「說明」不會自動改寫。例如把事件某筆紀錄的階段改掉之後，當初自動帶上的 `Stage: 舊 → 新` 文字要自己在同一個視窗裡改。
-- 測試的結果不在紀錄裡，編輯或刪除紀錄都不會動到它，要改請用「更新狀態／結果」；測試不能在沒有結果的情況下變成 Closed。
-- 「原狀態」與「輸入時間」不能直接改：原狀態由前一筆決定，輸入時間是那筆紀錄實際被輸入的時間。
-- Issue、測試、事件本身不能刪除，開錯的請改成 Cancelled；跑貨與重測可以刪除。
+- **Right-click** in a list or log table to see every action available for that row.
+- After an entry is edited or deleted, the whole log is rebuilt: each entry's previous status equals the new status of the entry before it, the item's current status equals the last entry, and the timeline and time statistics are recalculated.
+- Editing an entry follows the same rules as updating the status: Pending needs a reason, a reason linked to a type needs a party, and the time must lie between the entries before and after it.
+- The note of an entry is never rewritten automatically. For example, after changing the stage of an event's log entry, edit the `Stage: old → new` text in the same dialog yourself.
+- A test's result is not part of the log, so editing or deleting entries never changes it; use **Update status / result**. A test cannot become Closed without a result.
+- The previous status and the entry time cannot be edited directly: the previous status follows from the entry before, and the entry time is when the entry was actually typed in.
+- Issues, tests and events cannot be deleted; set one opened by mistake to Cancelled. Runs and retests can be deleted.
 
-### 日報與週報
+### Daily and weekly reports
 
-選單 **報告 → 匯出日報／匯出週報**，產生一個 Excel 檔。
+**Reports → Export daily report… / Export weekly report…** produces one Excel file.
 
-1. 選日期：日報是那一天；週報選那一週裡的任何一天都可以。週一到週日算一週（ISO 週），對話框會顯示週數、期間與檔名。
-2. 勾選要包含的內容：Issues、Runs、SAT、Events、Actions 五個模組，另外可選「附上異動紀錄」與「明細也列出本週沒有異動、但還沒關閉的項目」。日報與週報的勾選各自記住。
-3. 選存檔位置。檔名自動帶 ISO 週數與日期：`ToolTrack_Daily_2026-W50_2026-12-11.xlsx`、`ToolTrack_Weekly_2026-W50_2026-12-07_2026-12-13.xlsx`。
+1. Choose a date: the day itself for a daily report, or any day in the week for a weekly report. A week runs from Monday to Sunday (ISO week); the dialog shows the week number, the period and the file name.
+2. Tick what to include: the five modules (Issues, Runs, SAT, Events, Actions), plus optionally the change log and, in the details, items that are still open but had no change this week. Daily and weekly reports remember their own choices.
+3. Choose where to save. File names include the ISO week and dates: `ToolTrack_Daily_2026-W50_2026-12-11.xlsx`, `ToolTrack_Weekly_2026-W50_2026-12-07_2026-12-13.xlsx`.
 
-檔案內容：
+File contents:
 
-| 工作表 | 內容 |
+| Sheet | Contents |
 |---|---|
-| 總覽 | **期間活動**：新開立、關閉、取消、重開、紀錄更新等數字。日報並排「當日／本週／累計」，週報並排「週一到週日每一天／本週／累計」。<br>**未關閉數量**：Open、In Progress、Pending、Monitoring、合計、久未更新（事件還有已過預定日期），日報看「週初／前一日／當日」，週報看「週初」與每一天結束時，最後一欄是增減（增加紅字、減少綠字） |
-| Issues／SAT／Events | 每個項目一列：期末狀態、Pending 原因與等待對象、當日異動（只有日報）、本週異動、本週最新說明、開立時間、最後紀錄、未更新天數。**黃底是當日有異動，藍底是本週有異動**，沒有底色的是本週沒動但還沒關閉的 |
-| Runs | 那一週的跑貨：週次、日期、星期、Wafer、機台、起訖、跑貨時間、Fail die、重測次數與時間 |
-| Actions | 那一週新增或完成的待辦，以及還沒完成的：機台、分類、內容、負責人、期限、自訂欄位、期末狀態（未完成／已完成／已過期限）、當日異動、本週異動。總覽頁另有新增與完成的數量、未完成與已過期限的變化 |
-| 異動紀錄 | 那一週 Issues、SAT、Events 每一筆狀態變更，依時間排列，前三欄是週次、日期、星期 |
+| Summary | **Activity in the period**: items opened, closed, cancelled and reopened, log updates and so on. The daily report shows Day / Week / Total side by side; the weekly report shows each day from Monday to Sunday, then Week and Total.<br>**Open items**: Open, In Progress, Pending, Monitoring, total and stale (plus overdue, for events). The daily report compares week start, previous day and the day; the weekly report shows week start and the end of each day. The last column is the change (increases in red, decreases in green) |
+| Issues / SAT / Events | One row per item: status at the end of the period, Pending reason and party, change on the day (daily report only), changes this week, latest note this week, opening time, last entry and days since the last update. **Yellow means changed on the day, blue means changed this week**; rows without color are still open but did not change this week |
+| Runs | The week's runs: week, date, weekday, wafer, tool, start and end, run time, failed dies, number of retests and retest time |
+| Actions | Actions added or completed that week, plus those still open: tool, category, task, owner, due date, custom fields, status at the end of the period (open / done / overdue), change on the day and changes this week. The summary sheet also shows how many were added and completed, and how the open and overdue counts changed |
+| Change log | Every status change in Issues, SAT and Events that week, in time order; the first three columns are week, date and weekday |
 
-補充：
+Notes:
 
-- 「本週」在日報裡統計到報告日期當天為止；「累計」是從最早的資料到報告期間結束為止。
-- 週報裡還沒到的日子留白。今天的「未關閉數量」算到產生報告的當下。
-- 數字都是匯出當下由狀態紀錄算出來的，不另外儲存。之後如果修改了紀錄的時間或狀態，重新匯出就會是新的數字。
-- SAT 的 Pass／Fail／NA 是「在那段期間完成的測試，目前的結果」。
-- 工作表已設成橫向、縮成一頁寬，可以直接列印或轉 PDF。
+- In a daily report, "Week" counts up to and including the report date; "Total" counts from the earliest data to the end of the report period.
+- Days of the week that have not happened yet are left blank. Today's open-item counts are taken at the moment the report is generated.
+- All figures are calculated from the status log at the time of export and are not stored. If log times or statuses are later corrected, exporting again gives the new figures.
+- Pass / Fail / NA for SAT means the current result of tests completed during the period.
+- Sheets are set to landscape and fit to one page wide, ready to print or save as PDF.
 
-### 共通
+### General
 
-- 視窗與對話框都可以自由縮放，分割線可以拖動，視窗大小下次開啟會記住。
-- 表格欄寬：
-  - 沒調整過的表格，欄寬照比例跟著視窗伸縮，剛好排滿。
-  - 用滑鼠拖曳某一欄的邊線後，該表格改成和 Excel 一樣：只有被拖的那一欄改變，其他欄寬固定不動；總寬度超出時出現水平捲軸，縮放視窗也不再自動調整。
-  - 調整過的欄寬會記住，下次開啟還原。
-  - 想回到自動排滿：在該表格的標題列按右鍵，選「恢復自動欄寬」。
-- 每張清單都有「匯出」，可存成 Excel（.xlsx）或 CSV，匯出的是畫面上篩選後的內容。預設檔名帶 ISO 週數與日期（例如 `issues_2026-W50_2026-12-11.xlsx`）。Excel 檔會排好版：標題列固定、有框線、欄寬依內容調整、可以篩選。
-- 時間一律以 UTC 儲存，畫面依設定的時區顯示（預設 Asia/Taipei，可切換 Asia/Tokyo 等）。
+- All windows and dialogs can be resized, splitters can be dragged, and window sizes are remembered.
+- Column widths:
+  - A table you have not adjusted stretches its columns in proportion to fill the window.
+  - Once you drag a column edge, that table behaves like Excel: only the dragged column changes, the others stay fixed, a horizontal scroll bar appears when the table is wider than the window, and resizing the window no longer adjusts it.
+  - Adjusted widths are remembered and restored next time.
+  - To go back to automatic widths, right-click the table header and choose **Reset to automatic column widths**.
+- Every list has **Export** to Excel (.xlsx) or CSV, which saves what is currently shown after filtering. Default file names include the ISO week and date (for example `issues_2026-W50_2026-12-11.xlsx`). Excel files are formatted: frozen header row, borders, column widths fitted to the content and filters enabled.
+- All times are stored in UTC and shown in the time zone set in Settings (Asia/Taipei by default; Asia/Tokyo and others are available).
 
 ---
 
-## 4. 版本管理
+## 4. Version management
 
-### 軟體版本
+### Software version
 
-語意化版本 `MAJOR.MINOR.PATCH`，**只定義在 `src/tooltrack/version.py`**，視窗標題、「關於」視窗、`pyproject.toml`、打包設定都讀這個檔。
+Semantic versioning, `MAJOR.MINOR.PATCH`, **defined only in `src/tooltrack/version.py`**. The window title, the About dialog, `pyproject.toml` and the build configuration all read it from there.
 
-### 用 git 管理版本
+### Using git
 
-**第一次（只做一次）**，在專案資料夾開命令提示字元：
+**First time only**, open a command prompt in the project folder:
 
 ```
 git init
-git config user.name "你的名字"
-git config user.email "你的信箱"
+git config user.name "Your Name"
+git config user.email "you@example.com"
 release.bat
 ```
 
-`release.bat` 會跑測試，把目前所有檔案存成一個版本（commit），並貼上標籤 `v` 加版本號（例如 `v0.5.2`）。
+`release.bat` runs the tests, commits all current files as one version and tags it with `v` plus the version number (for example `v0.5.2`).
 
-要放到 GitHub 或公司的 GitLab：先在網站上建立一個**空的**倉庫（不要勾選自動產生 README），然後：
+To publish to GitHub or a company GitLab, first create an **empty** repository on the site (do not let it generate a README), then:
 
 ```
-git remote add origin <倉庫網址>
+git remote add origin <repository URL>
 git push -u origin HEAD --follow-tags
 ```
 
-**之後每次發新版：**
+**For each new release:**
 
-1. 改 `src/tooltrack/version.py` 的版本號（只有這一個地方要改）
-2. 在 `CHANGELOG.md` 最上面補一段 `## 新版本號（日期）` 與這一版的變更
-3. 雙擊 `release.bat`；要順便推到遠端就在命令提示字元執行 `release.bat --push`
-4. 雙擊 `build_exe.bat` 重新打包
+1. Change the version number in `src/tooltrack/version.py` (the only place it needs changing)
+2. Add a section `## new version (date)` with this release's changes at the top of `CHANGELOG.md`
+3. Double-click `release.bat`; to push to the remote as well, run `release.bat --push` at a command prompt
+4. Double-click `build_exe.bat` to rebuild
 
-`release.bat` 做的檢查：
+What `release.bat` checks:
 
-| 情況 | 結果 |
+| Situation | Result |
 |---|---|
-| `CHANGELOG.md` 沒有這一版的段落 | 不發版，提示先補上 |
-| 這個版本號的標籤已經存在（忘了改版本號） | 不發版，提示先改版本號 |
-| 測試沒有全部通過 | 不發版（確定要略過可加 `--skip-tests`） |
-| 都通過 | commit 的標題是 `ToolTrack v版本號`，內文是 CHANGELOG 那一段；再貼上標籤 |
+| `CHANGELOG.md` has no section for this version | No release; you are asked to add it first |
+| A tag for this version already exists (the version number was not changed) | No release; you are asked to change the version number first |
+| Not all tests pass | No release (add `--skip-tests` if you really want to skip them) |
+| All checks pass | The commit title is `ToolTrack v<version>` and the body is the CHANGELOG section; then the tag is added |
 
-補充：
+Notes:
 
-- 版本號不會自動加一，由你決定下一版是多少，工具只負責確認版本號、CHANGELOG、標籤三者一致。
-- 平常改到一半想先存檔，照一般方式 `git add -A`、`git commit -m "說明"` 就可以，不用每次都發版。發版時 `release.bat` 會把還沒存的變更一起存進去。
-- 看有哪些版本：`git tag`。回去看某一版的內容：`git checkout v0.5.2`，看完用 `git checkout main`（或你的分支名稱）回來。
-- 資料庫、設定檔、備份都在 `%APPDATA%\ToolTrack`，不在專案資料夾裡，不會被放進 git。`.gitignore` 也排除了 `.venv`、`build`、`dist`、`*.db`、`*.log`。
-- `.gitattributes` 讓 `.bat` 檔固定用 Windows 的換行，從 git 抓下來一樣可以直接執行。
+- The version number is never incremented automatically. You decide what the next version is; the tool only checks that the version number, CHANGELOG and tag agree.
+- To save work in progress, use the usual `git add -A` and `git commit -m "message"`; you do not have to release every time. A release includes any uncommitted changes.
+- To list versions: `git tag`. To look at an old version: `git checkout v0.5.2`, then `git checkout main` (or your branch name) to come back.
+- The database, settings and backups live in `%APPDATA%\ToolTrack`, not in the project folder, so they never end up in git. `.gitignore` also excludes `.venv`, `build`, `dist`, `*.db` and `*.log`.
+- `.gitattributes` keeps Windows line endings in `.bat` files, so they still run after a checkout from git.
 
-### 資料庫結構版本
+### Database structure version
 
-獨立於軟體版本，以流水號（0001、0002…）記在資料庫裡，可在「說明 → 關於」看到。程式啟動時檢查：
+Independent of the software version, kept in the database as a sequence number (0001, 0002, …) and shown under Help → About. At startup the program checks it:
 
-| 情況 | 處理 |
+| Situation | Action |
 |---|---|
-| 沒有資料庫 | 建立新的 |
-| 版本相同 | 直接開啟 |
-| 資料庫比程式舊 | 先備份，再自動升級 |
-| 資料庫比程式新 | 拒絕開啟並提示升級軟體 |
+| No database | Create a new one |
+| Same version | Open it |
+| Database older than the program | Back it up, then upgrade it automatically |
+| Database newer than the program | Refuse to open it and ask for a newer program |
 
-結構變更的規則寫在 `src/tooltrack/core/migrations/README.md`。
+The rules for structure changes are in `src/tooltrack/core/migrations/README.md`.
 
 ---
 
-## 5. 專案結構
+## 5. Project structure
 
 ```
 ToolTrack/
 ├─ run.bat / build_exe.bat / run_tests.bat / setup.bat
-├─ release.bat / release.py 發版：commit 並貼上版本標籤
-├─ tooltrack.spec           PyInstaller 打包設定
-├─ run_tooltrack.py         程式進入點
+├─ release.bat / release.py  Release: commit and tag the version
+├─ tooltrack.spec            PyInstaller build configuration
+├─ run_tooltrack.py          Program entry point
 ├─ src/tooltrack/
-│  ├─ version.py            版本號唯一來源
-│  ├─ main.py               啟動流程
-│  ├─ app/                  外殼：主視窗、設定頁、日報與週報（唯一會同時讀五個模組的地方）
-│  ├─ core/                 共用核心：資料庫、migration、備份、時間、設定檔、中英文、匯出、CSV 資料轉移、共用表
-│  │  ├─ workflow*.py       Issue 與測試共用的規則與畫面（狀態、紀錄、時間統計、追蹤清單）
-│  │  └─ migrations/        資料庫結構變更（每個模組一支）
-│  ├─ issues/               模組 A：Issue
-│  ├─ runs/                 模組 B：Run 貨
-│  ├─ sat/                  模組 C：SAT 測試
-│  ├─ events/               模組 D：整體事件
-│  └─ actions/              模組 E：Actions 待辦
-└─ tests/                   測試，依模組分資料夾
+│  ├─ version.py             Single source of the version number
+│  ├─ main.py                Startup sequence
+│  ├─ app/                   Shell: main window, settings, daily and weekly reports (the only place that reads all five modules)
+│  ├─ core/                  Shared core: database, migrations, backup, time, configuration, Chinese/English text, export, CSV transfer, shared tables
+│  │  ├─ workflow*.py        Rules and views shared by issues, tests and events (status, log, time statistics, tracking lists)
+│  │  └─ migrations/         Database structure changes (one per module)
+│  ├─ issues/                Module A: issues
+│  ├─ runs/                  Module B: runs
+│  ├─ sat/                   Module C: SAT tests
+│  ├─ events/                Module D: events
+│  └─ actions/               Module E: actions
+└─ tests/                    Tests, one folder per module
 ```
 
-五個模組各自有 `models.py`（資料表）、`service.py`（規則與計算，不碰畫面）、`ui/`（畫面）。模組之間不互相匯入，只依賴共用核心；Run 貨與 SAT 要開 issue 時，由主視窗把動作轉交給 Issue 模組。這條規則有測試把關。
+Each module has its own `models.py` (tables), `service.py` (rules and calculations, no UI code) and `ui/` (views). Modules never import each other and depend only on the shared core. When Runs or SAT needs to open an issue, the main window passes the request to the Issues module. A test enforces this rule.
 
-Issue、測試、事件的狀態流程完全相同，所以這部分的規則與畫面放在共用核心（`core/workflow.py`、`workflow_stats.py`、`workflow_widgets.py`、`workflow_views.py`），各模組繼承後只補上自己的欄位。改流程規則時改一個地方，三邊一起生效。
+Issues, tests and events follow exactly the same status workflow, so its rules and views live in the shared core (`core/workflow.py`, `workflow_stats.py`, `workflow_widgets.py`, `workflow_views.py`). Each module builds on them and adds only its own fields, so a change to the workflow rules is made in one place and applies to all three.
 
-新增介面文字時，在程式裡寫 `tr("中文")`，再到 `core/i18n_en.py` 補英文；漏掉的話測試會指出來。
-
----
-
-## 6. 與需求文件的對應及補充決定
-
-依需求文件 v0.3.4 實作。以下是文件沒寫清楚、實作時做的決定：
-
-- `pending_reason` 欄位改名為 `pending_reason_id`（存 id）。
-- `pending_reasons` 多一欄 `requires_note`，用來標示「選這個原因時備註必填」（預設只有「其他」），不靠名稱判斷。
-- `tools.customer_id` 不限類型；Pending 原因連結的類型與機台預設對象的類型相同時才自動帶入。
-- Pending 選到有連結類型的原因時，「等誰」必填。
-- `issues.created_at` 存的是開立時間（可事後補登）；每筆紀錄真正的輸入時間在 `issue_log.created_at`。
-- `closed_at` 只在進入 Closed 時寫入，重開時清空，Cancelled 不寫。
-- Issue、測試、事件不提供刪除（誤開的請改成 Cancelled）；跑貨與重測可以刪除，會先確認。
-- 第二次以後的重測，等待時間從上一次重測結束起算（第一次從跑貨結束起算）。
-- 彙總統計不含 Cancelled 的 issue；尚未結束的 issue 算到現在。
-- 時間統計以日曆時間計算，不扣夜間與週末。
-- 久未更新門檻預設 7 天、自動備份保留 10 份，都可在設定頁調整。
-- 預設的對象類型與 Pending 原因以中文建立，屬於資料而非介面文字，切換英文介面時不會翻譯，可在設定頁自行改名。
-- 沒有做全文搜尋（FTS5），清單用關鍵字篩選。
-
-0.2.0 的 SAT 改版（需求文件 v0.3.4 之後提出）：
-
-- 一筆測試只有一個結果，不再有場次與項目表格。
-- 測試的狀態流程與 Issue 完全相同，另加結果欄；關閉前必須填結果，重開時結果保留。
-- 測試的資料表是 `sat_categories`、`sat_templates`、`sat_tests`、`sat_test_log`。
-- 舊的 `sat_sessions`、`sat_items` 留在資料庫裡不再使用（MINOR 版本不刪表），其中的項目已在升級時複製成測試紀錄。
-- 舊資料只有日期沒有時間，轉換後的開立時間記為該日 00:00 UTC（台北時間早上 8 點）。
-
-0.3.0 的事件模組（需求文件 v0.3.4 之後提出）：
-
-- 事件的資料表是 `event_types`、`event_stages`、`events`、`event_log`。
-- `events.party_id` 是 Pending 時等的對象（和 issue 相同的欄位），`events.related_party_id` 是這件事的相關對象，兩者分開。
-- `event_log.stage_id` 記的是「這筆紀錄之後所在的階段」，各階段停留時間由它即時計算，不另外儲存。
-- 預定日期存當地日期（`YYYY-MM-DD`），是否過期依設定的時區的今天判斷。
-- 事件沒有連結 Issue 的功能，因為事件不一定有機台，而 issue 必須有機台。
+To add interface text, write `tr("中文")` in the code and add the English to `core/i18n_en.py`. If one is missed, a test points it out.
 
 ---
 
-## 7. 出問題時
+## 6. Requirements and design decisions
 
-- 程式跳出錯誤訊息：請把訊息內容，以及 `%APPDATA%\ToolTrack\tooltrack.log` 最後幾十行提供給開發者。
-- `build_exe.bat` 失敗：往上捲找第一個錯誤訊息。常見原因是 pip 連不上網路（公司 proxy）或防毒軟體擋下。
-- 顯示「資料庫是由較新版本的程式建立」：這台電腦的程式比資料庫舊，請換用新版程式。
+Implemented from requirements document v0.3.4. Where the document was unclear, these decisions were made:
+
+- The `pending_reason` column is named `pending_reason_id` (it stores an id).
+- `pending_reasons` has an extra column, `requires_note`, which marks reasons that need a note (by default only "other"), instead of relying on the reason's name.
+- `tools.customer_id` is not restricted by type; it is filled in automatically only when the type linked to the Pending reason matches the type of the tool's default party.
+- When Pending uses a reason linked to a type, the party being waited on is required.
+- `issues.created_at` stores the opening time (which can be entered after the fact); the actual time each entry was typed in is in `issue_log.created_at`.
+- `closed_at` is set only on entering Closed and cleared on reopening; it is not set for Cancelled.
+- Issues, tests and events cannot be deleted (set one opened by mistake to Cancelled); runs and retests can be deleted after confirmation.
+- From the second retest on, the wait time counts from the end of the previous retest (the first counts from the end of the run).
+- Summary statistics exclude cancelled issues; issues still open are counted up to now.
+- Time statistics use calendar time, without excluding nights or weekends.
+- The stale threshold (default 7 days) and the number of automatic backups kept (default 10) can both be changed in Settings.
+- The default party types and Pending reasons are created in Chinese. They are data, not interface text, so they are not translated when the interface is switched to English; rename them in Settings if needed.
+- There is no full-text search (FTS5); lists are filtered by keyword.
+
+The SAT redesign in 0.2.0 (requested after requirements v0.3.4):
+
+- One test has exactly one result; there are no longer sessions and item tables.
+- Tests follow exactly the same status workflow as issues, plus a result field. A result is required before closing and is kept on reopening.
+- The test tables are `sat_categories`, `sat_templates`, `sat_tests` and `sat_test_log`.
+- The old `sat_sessions` and `sat_items` tables stay in the database unused (a MINOR version never drops tables); their items were copied into test records during the upgrade.
+- Old data had dates without times, so converted opening times are set to 00:00 UTC on that date (8:00 in Taipei).
+
+The Events module in 0.3.0 (requested after requirements v0.3.4):
+
+- The event tables are `event_types`, `event_stages`, `events` and `event_log`.
+- `events.party_id` is the party waited on while Pending (the same field as for issues); `events.related_party_id` is the party the event concerns. The two are kept separate.
+- `event_log.stage_id` records the stage after that entry. Time spent in each stage is calculated from it on the fly and not stored.
+- Planned dates are stored as local dates (`YYYY-MM-DD`), and whether one is overdue is judged against today in the configured time zone.
+- Events cannot be linked to issues, because an event need not have a tool while an issue must.
 
 ---
 
-## 8. 授權
+## 7. Troubleshooting
 
-本專案以 MIT License 授權，條款見 [`LICENSE`](LICENSE)。簡單說：可以自由使用、修改、散布，但要保留著作權與授權聲明，作者不提供任何保證。
-
-打包出來的 exe 另外包含 PySide6（Qt，LGPL）、SQLAlchemy、Alembic、openpyxl 等第三方套件，它們各自適用自己的授權。
+- If the program shows an error message, send the developer the message and the last few dozen lines of `%APPDATA%\ToolTrack\tooltrack.log`.
+- If `build_exe.bat` fails, scroll up to the first error message. Common causes are pip being unable to reach the internet (a company proxy) or antivirus software blocking the build.
+- "The database was created by a newer version of the program" means the program on this PC is older than the database; use the newer version.
 
 ---
 
-本工具在 AI 輔助下開發（Developed with AI assistance）。
+## 8. License
+
+This project is licensed under the MIT License; see [`LICENSE`](LICENSE). In short, you may use, modify and distribute it freely as long as the copyright and license notice are kept, and the author gives no warranty.
+
+The built .exe also contains third-party packages such as PySide6 (Qt, LGPL), SQLAlchemy, Alembic and openpyxl, each under its own license.
+
+---
+
+Developed with AI assistance.
