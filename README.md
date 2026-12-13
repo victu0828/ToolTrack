@@ -1,5 +1,7 @@
 # ToolTrack: tool issue and production tracking
 
+**English** | [繁體中文](README.zh-TW.md)
+
 A single-user Windows desktop application. All data lives in one SQLite file on the local machine; nothing goes to the cloud. It has five modules:
 
 | Tab | Purpose |
