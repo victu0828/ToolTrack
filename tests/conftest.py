@@ -54,17 +54,17 @@ def session(Session):
 @pytest.fixture
 def seeded(session):
     """兩台機台、三個往來對象、一棵小分類樹。"""
-    titan = core.save_party(session, None, "Titan", FAB, "TW")
-    meridian = core.save_party(session, None, "Meridian", FABLESS, "TW")
-    atlas = core.save_party(session, None, "Atlas", ATE, "JP")
-    core.add_tool(session, "T01", "第一台", titan.id)
+    fab_a = core.save_party(session, None, "Fab A", FAB, "TW")
+    fabless_a = core.save_party(session, None, "Fabless A", FABLESS, "TW")
+    ate_vendor_a = core.save_party(session, None, "ATE Vendor A", ATE, "JP")
+    core.add_tool(session, "T01", "第一台", fab_a.id)
     core.add_tool(session, "T02")
     vacuum = core.add_category(session, "Vacuum")
     pump = core.add_category(session, "Pump", vacuum.id)
     leaf = core.add_category(session, "Dry pump overload", pump.id)
     motion = core.add_category(session, "Motion")
     session.commit()
-    return {"titan": titan.id, "meridian": meridian.id, "atlas": atlas.id,
+    return {"fab_a": fab_a.id, "fabless_a": fabless_a.id, "ate_vendor_a": ate_vendor_a.id,
             "vacuum": vacuum.id, "pump": pump.id, "leaf": leaf.id, "motion": motion.id}
 
 

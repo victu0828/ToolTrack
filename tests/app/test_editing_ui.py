@@ -217,7 +217,7 @@ def test_record_dialog_offers_status_reason_party_time_and_note(window, cfg, Ses
 
     qh.select_combo(dialog.reason, 2)                          # 改成等客戶（Fab）：要選對象
     assert dialog.form.isRowVisible(dialog.party)
-    assert dialog.values()["party_id"] == seeded["titan"]       # 機台預設對象照樣帶入
+    assert dialog.values()["party_id"] == seeded["fab_a"]       # 機台預設對象照樣帶入
     qh.select_combo(dialog.status, "Monitoring")               # 改成別的狀態：原因與對象收起來
     assert not dialog.form.isRowVisible(dialog.reason)
     values = dialog.values()
@@ -234,13 +234,13 @@ def test_editing_a_middle_record_updates_the_chain_and_statistics(window, Sessio
 
     def fill(dialog):                                          # 其實那時候是在等客戶，不是等料
         qh.select_combo(dialog.reason, 2)
-        qh.select_combo(dialog.party, seeded["titan"])
+        qh.select_combo(dialog.party, seeded["fab_a"])
         dialog.note.setPlainText("等機台時間")
 
     opened.fillers.append(fill)
     detail.log_table.selectRow(2)
     detail.edit_log()
-    assert _log_cells(detail, 2) == ["In Progress", "Pending", "等客戶（Fab）", "Titan"]
+    assert _log_cells(detail, 2) == ["In Progress", "Pending", "等客戶（Fab）", "Fab A"]
     lines = {detail.stats_table.item(r, 0).text().strip(): detail.stats_table.item(r, 1).text()
              for r in range(detail.stats_table.rowCount())}
     assert lines["原因：等客戶（Fab）"] == "4 小時 0 分" and "原因：等料" not in lines

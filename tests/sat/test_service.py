@@ -114,13 +114,13 @@ def test_status_rules_are_the_same_as_issues(session, test, seeded):
         service.change_status(session, test.id, "Pending", changed_at=t(1), now=NOW)
     with pytest.raises(ValidationError):   # 有連結類型的原因要選對象
         service.change_status(session, test.id, "Pending", pending_reason_id=R_FAB, changed_at=t(1), now=NOW)
-    service.change_status(session, test.id, "Pending", pending_reason_id=R_FAB, party_id=seeded["titan"],
+    service.change_status(session, test.id, "Pending", pending_reason_id=R_FAB, party_id=seeded["fab_a"],
                           changed_at=t(1), now=NOW)
-    assert (test.status, test.pending_reason_id, test.party_id) == ("Pending", R_FAB, seeded["titan"])
+    assert (test.status, test.pending_reason_id, test.party_id) == ("Pending", R_FAB, seeded["fab_a"])
     with pytest.raises(ValidationError):   # 時間不可早於上一筆
         service.change_status(session, test.id, "In Progress", changed_at=t(0), now=NOW)
     with pytest.raises(ValidationError):   # 狀態沒變又沒寫說明
-        service.change_status(session, test.id, "Pending", pending_reason_id=R_FAB, party_id=seeded["titan"],
+        service.change_status(session, test.id, "Pending", pending_reason_id=R_FAB, party_id=seeded["fab_a"],
                               changed_at=t(2), now=NOW)
     service.add_note(session, test.id, "已排 12/5", changed_at=t(2), now=NOW)
     assert service.get_logs(session, test.id)[-1].note == "已排 12/5"
@@ -234,7 +234,7 @@ def test_row_content(session, several):
 
 def test_detail_statistics_come_from_the_log(session, test, seeded):
     service.change_status(session, test.id, "In Progress", changed_at=t(2), now=NOW)
-    service.change_status(session, test.id, "Pending", pending_reason_id=R_FAB, party_id=seeded["titan"],
+    service.change_status(session, test.id, "Pending", pending_reason_id=R_FAB, party_id=seeded["fab_a"],
                           changed_at=t(5), now=NOW)
     service.change_status(session, test.id, "In Progress", changed_at=t(15), now=NOW)
     service.change_status(session, test.id, "Closed", result="Pass", changed_at=t(16), now=NOW)
@@ -242,7 +242,7 @@ def test_detail_statistics_come_from_the_log(session, test, seeded):
     stats = detail["stats"]
     assert (stats.open_seconds, stats.in_progress_seconds, stats.pending_seconds, stats.total_seconds) == (
         2 * H, 4 * H, 10 * H, 16 * H)
-    assert stats.pending_by_party == {seeded["titan"]: 10 * H}
+    assert stats.pending_by_party == {seeded["fab_a"]: 10 * H}
     assert [s.status for s in detail["segments"]] == ["Open", "In Progress", "Pending", "In Progress"]
     assert detail["item"]["category"] == "Qualification"
 

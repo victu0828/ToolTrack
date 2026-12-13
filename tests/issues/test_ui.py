@@ -91,9 +91,9 @@ def test_status_dialog_shows_reason_and_party_only_when_needed(cfg, Session, see
 
     qh.select_combo(dialog.reason, R_FAB)             # 等客戶（Fab）：只列 Fab 的對象
     assert dialog.form.isRowVisible(dialog.party)
-    assert [dialog.party.itemText(i) for i in range(dialog.party.count())] == ["Titan"]
-    # T01 的預設對象是 Titan（類型相符），自動帶入
-    assert dialog.values()["party_id"] == seeded["titan"]
+    assert [dialog.party.itemText(i) for i in range(dialog.party.count())] == ["Fab A"]
+    # T01 的預設對象是 Fab A（類型相符），自動帶入
+    assert dialog.values()["party_id"] == seeded["fab_a"]
     assert issue_id
 
     qh.select_combo(dialog.reason, R_OTHER)
@@ -101,7 +101,7 @@ def test_status_dialog_shows_reason_and_party_only_when_needed(cfg, Session, see
 
 
 def test_default_party_is_not_used_when_type_differs(cfg, Session, seeded, qtbot):
-    _make(Session, tool_id="T01", description="x")    # T01 預設對象 Titan 是 Fab
+    _make(Session, tool_id="T01", description="x")    # T01 預設對象 Fab A 是 Fab
     with session_scope(Session) as s:
         core.save_party(s, None, "聯發科二部", 2)
         row = service.issue_rows(s)[0]
@@ -110,7 +110,7 @@ def test_default_party_is_not_used_when_type_differs(cfg, Session, seeded, qtbot
     qh.select_combo(dialog.status, "Pending")
     qh.select_combo(dialog.reason, 3)                 # 等客戶（Fabless）
     names = [dialog.party.itemText(i) for i in range(dialog.party.count())]
-    assert "Titan" not in names and "Meridian" in names
+    assert "Fab A" not in names and "Fabless A" in names
 
 
 def test_change_status_updates_list_detail_and_timeline(tab, Session, seeded, auto_dialog):
@@ -129,13 +129,13 @@ def test_change_status_updates_list_detail_and_timeline(tab, Session, seeded, au
     tab.tracking.change_status()
 
     row = tab.tracking.rows[0]
-    assert (row["status"], row["pending_reason"], row["party"]) == ("Pending", "等客戶（Fab）", "Titan")
+    assert (row["status"], row["pending_reason"], row["party"]) == ("Pending", "等客戶（Fab）", "Fab A")
     detail = tab.tracking.detail
-    assert "Pending" in detail.title.text() and "Titan" in detail.title.text()
+    assert "Pending" in detail.title.text() and "Fab A" in detail.title.text()
     assert detail.log_table.rowCount() == 2
     labels = [detail.stats_table.item(r, 0).text().strip() for r in range(detail.stats_table.rowCount())]
     values = [detail.stats_table.item(r, 1).text() for r in range(detail.stats_table.rowCount())]
-    assert labels[:5] == ["等待處理", "處理時間", "卡住時間（合計）", "原因：等客戶（Fab）", "對象：Titan"]
+    assert labels[:5] == ["等待處理", "處理時間", "卡住時間（合計）", "原因：等客戶（Fab）", "對象：Fab A"]
     assert values[0] == "20 小時 0 分" and values[2] == "10 小時 0 分"
     # 時間軸兩段，寬度比例約 2 : 1
     rects = detail.timeline.segment_rects()
@@ -191,7 +191,7 @@ def test_edit_log_from_detail(tab, cfg, Session, seeded, auto_dialog):
 def test_stats_page_and_export(tab, cfg, Session, seeded, tmp_path, monkeypatch):
     issue_id = _make(Session, tool_id="T01", description="x", submodule="Pump", opened_at=ago(12))
     with session_scope(Session) as s:
-        service.change_status(s, issue_id, "Pending", pending_reason_id=R_FAB, party_id=seeded["titan"],
+        service.change_status(s, issue_id, "Pending", pending_reason_id=R_FAB, party_id=seeded["fab_a"],
                               changed_at=ago(10))
         service.change_status(s, issue_id, "Closed", changed_at=ago(4))
     tab.pages.setCurrentIndex(1)
@@ -200,13 +200,13 @@ def test_stats_page_and_export(tab, cfg, Session, seeded, tmp_path, monkeypatch)
     assert stats.metric_table.item(2, 0).text() == "卡住時間（合計）"
     assert stats.metric_table.item(2, 1).text() == "6 小時 0 分"
     assert stats.reason_table.item(0, 0).text() == "等客戶（Fab）"
-    assert [stats.party_table.item(0, c).text() for c in range(2)] == ["Titan", "Fab"]
+    assert [stats.party_table.item(0, c).text() for c in range(2)] == ["Fab A", "Fab"]
 
     target = tmp_path / "stats.csv"
     monkeypatch.setattr(qh, "ask_save_path", lambda parent, name: str(target))
     stats.export()
     text = target.read_text(encoding="utf-8-sig")
-    assert "卡住時間（合計）,6.0,6.0,1" in text and "Titan,6.0,Fab,1" in text
+    assert "卡住時間（合計）,6.0,6.0,1" in text and "Fab A,6.0,Fab,1" in text
     assert FAB == 1
 
 

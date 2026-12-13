@@ -26,7 +26,7 @@ def stages(session):
 @pytest.fixture
 def move_in(session, seeded, stages):
     return service.create_event(session, type_id=MOVE_IN, title="PRB-03 move-in", description="新機台進廠",
-                                stage_id=stages["規劃"], related_party_id=seeded["titan"],
+                                stage_id=stages["規劃"], related_party_id=seeded["fab_a"],
                                 target_date="2026-12-20", opened_at=t(0), now=NOW)
 
 
@@ -72,7 +72,7 @@ def test_event_does_not_need_a_tool(session, seeded):
 
 def test_create_with_all_optional_fields(session, move_in, seeded, stages):
     assert (move_in.related_party_id, move_in.target_date, move_in.stage_id) == (
-        seeded["titan"], "2026-12-20", stages["規劃"])
+        seeded["fab_a"], "2026-12-20", stages["規劃"])
     assert service.get_logs(session, move_in.id)[0].stage_id == stages["規劃"]
     linked = service.create_event(session, type_id=OTHER, title="T01 搬遷", tool_id="T01")
     assert linked.tool_id == "T01"
@@ -95,10 +95,10 @@ def test_create_validation(session, seeded, stages):
 
 def test_update_changes_fields_but_not_status_stage_or_log(session, move_in, seeded, stages):
     service.update_event(session, move_in.id, type_id=MOVE_IN, title="PRB-03 move-in（改期）", description="延後",
-                         related_party_id=seeded["meridian"], tool_id="T02", target_date="2027-01-05",
+                         related_party_id=seeded["fabless_a"], tool_id="T02", target_date="2027-01-05",
                          next_action="跟廠務確認", now=NOW)
     assert (move_in.title, move_in.related_party_id, move_in.tool_id, move_in.target_date, move_in.next_action) == (
-        "PRB-03 move-in（改期）", seeded["meridian"], "T02", "2027-01-05", "跟廠務確認")
+        "PRB-03 move-in（改期）", seeded["fabless_a"], "T02", "2027-01-05", "跟廠務確認")
     assert (move_in.status, move_in.stage_id) == ("Open", stages["規劃"])
     assert len(service.get_logs(session, move_in.id)) == 1
     service.update_event(session, move_in.id, type_id=MOVE_IN, title="x", target_date=None, tool_id=None, now=NOW)
@@ -120,13 +120,13 @@ def test_status_rules_are_the_same_as_issues(session, move_in, seeded):
         service.change_status(session, move_in.id, "Pending", changed_at=t(1), now=NOW)
     with pytest.raises(ValidationError):   # 有連結類型的原因要選對象
         service.change_status(session, move_in.id, "Pending", pending_reason_id=R_FAB, changed_at=t(1), now=NOW)
-    service.change_status(session, move_in.id, "Pending", pending_reason_id=R_FAB, party_id=seeded["titan"],
+    service.change_status(session, move_in.id, "Pending", pending_reason_id=R_FAB, party_id=seeded["fab_a"],
                           changed_at=t(1), now=NOW)
-    assert (move_in.status, move_in.pending_reason_id, move_in.party_id) == ("Pending", R_FAB, seeded["titan"])
+    assert (move_in.status, move_in.pending_reason_id, move_in.party_id) == ("Pending", R_FAB, seeded["fab_a"])
     with pytest.raises(ValidationError):   # 時間不可早於上一筆
         service.change_status(session, move_in.id, "In Progress", changed_at=t(0), now=NOW)
     with pytest.raises(ValidationError):   # 什麼都沒變又沒寫說明
-        service.change_status(session, move_in.id, "Pending", pending_reason_id=R_FAB, party_id=seeded["titan"],
+        service.change_status(session, move_in.id, "Pending", pending_reason_id=R_FAB, party_id=seeded["fab_a"],
                               changed_at=t(2), now=NOW)
     service.change_status(session, move_in.id, "Closed", changed_at=t(3), now=NOW)
     assert move_in.closed_at == t(3)
@@ -219,14 +219,14 @@ def test_time_without_a_stage_is_not_counted(session, seeded, stages):
 
 @pytest.fixture
 def several(session, seeded, stages):
-    a = service.create_event(session, type_id=READY, title="等 Fab 前段 wafer", related_party_id=seeded["titan"],
+    a = service.create_event(session, type_id=READY, title="等 Fab 前段 wafer", related_party_id=seeded["fab_a"],
                              target_date="2026-12-05", opened_at=t(0), now=NOW)
     b = service.create_event(session, type_id=MOVE_IN, title="PRB-03 move-in", stage_id=stages["到廠"],
                              target_date="2026-12-20", opened_at=t(0), now=NOW)
     c = service.create_event(session, type_id=MOVE_IN, title="PRB-02 move-in", stage_id=stages["交機"],
                              tool_id="T02", target_date="2026-12-01", opened_at=t(0), now=NOW)
     d = service.create_event(session, type_id=PRE_SAT, title="PRB-03 pre-SAT", opened_at=t(200), now=NOW)
-    service.change_status(session, a.id, "Pending", pending_reason_id=R_FAB, party_id=seeded["titan"],
+    service.change_status(session, a.id, "Pending", pending_reason_id=R_FAB, party_id=seeded["fab_a"],
                           changed_at=t(1), now=NOW)
     service.change_status(session, c.id, "Closed", changed_at=t(1), now=NOW)
     return a, b, c, d
@@ -260,11 +260,11 @@ def test_filters_and_row_content(session, several, seeded):
     assert _ids(session, view="all", tool_id="T02") == [c.id]
     assert _ids(session, view="all", status="Closed") == [c.id]
     assert _ids(session, view="all", keyword="WAFER") == [a.id]
-    assert _ids(session, view="all", keyword="titan") == [a.id]
+    assert _ids(session, view="all", keyword="fab a") == [a.id]
     assert _ids(session, view="all", keyword="pre-sat") == [d.id]
     row = service.list_events(session, view="pending", today=TODAY, now=NOW)[0]
     assert (row["type"], row["title"], row["pending_reason"], row["party"], row["related_party"], row["tool"]) == (
-        "量產準備", "等 Fab 前段 wafer", "等客戶（Fab）", "Titan", "Titan", "")
+        "量產準備", "等 Fab 前段 wafer", "等客戶（Fab）", "Fab A", "Fab A", "")
     rows = service.list_events(session, view="all", type_id=MOVE_IN, today=TODAY, now=NOW)
     assert [r["stage"] for r in rows] == ["到廠", "交機"]
     assert rows[0]["stage_rank"] < rows[1]["stage_rank"]        # 照設定頁的排序，不是照名稱
@@ -276,7 +276,7 @@ def test_aggregate(session, several):
     result = service.aggregate_stats(session, today=TODAY, now=NOW)
     assert (result["count"], result["overdue"]) == (3, 1)
     assert result["pending_by_reason"][0][0] == "等客戶（Fab）"
-    assert result["pending_by_party"][0][:2] == ("Titan", "Fab")
+    assert result["pending_by_party"][0][:2] == ("Fab A", "Fab")
     assert [x["id"] for x in result["per_event"]] == [a.id, b.id, c.id]
     assert result["per_event"][1]["stage"] == "到廠"
     assert service.aggregate_stats(session, type_id=MOVE_IN, today=TODAY, now=NOW)["count"] == 2
