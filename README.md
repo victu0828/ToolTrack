@@ -386,3 +386,7 @@ Issue、測試、事件的狀態流程完全相同，所以這部分的規則與
 本專案以 MIT License 授權，條款見 [`LICENSE`](LICENSE)。簡單說：可以自由使用、修改、散布，但要保留著作權與授權聲明，作者不提供任何保證。
 
 打包出來的 exe 另外包含 PySide6（Qt，LGPL）、SQLAlchemy、Alembic、openpyxl 等第三方套件，它們各自適用自己的授權。
+
+---
+
+本工具在 AI 輔助下開發（Developed with AI assistance）。
