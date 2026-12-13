@@ -24,7 +24,7 @@ from .workflow_timeline import TimelineBar
 
 
 def pending_label(reason: str, party: str = "") -> str:
-    """例如「（等客戶（Fab）：Fab A）」。"""
+    """例如「（等客戶（Fab）：Titan）」。"""
     return tr("（") + reason + (tr("：") + party if party else "") + tr("）")
 
 

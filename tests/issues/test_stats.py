@@ -109,7 +109,7 @@ def data(session, seeded):
     now = t(200)
     a = service.create_issue(session, tool_id="T01", description="A", category_id=seeded["leaf"],
                              submodule="Pump", opened_at=t(0), now=now)
-    service.change_status(session, a.id, "Pending", pending_reason_id=R_FAB, party_id=seeded["fab_a"],
+    service.change_status(session, a.id, "Pending", pending_reason_id=R_FAB, party_id=seeded["titan"],
                           changed_at=t(2), now=now)
     service.change_status(session, a.id, "In Progress", changed_at=t(12), now=now)
     service.change_status(session, a.id, "Closed", changed_at=t(14), now=now)
@@ -129,11 +129,11 @@ def test_issue_detail_reads_everything_from_the_log(session, data, seeded):
     detail = service.issue_detail(session, a.id, now=now)
     stats = detail["stats"]
     assert (stats.open_seconds, stats.pending_seconds, stats.in_progress_seconds) == (2 * H, 10 * H, 2 * H)
-    assert stats.pending_by_party == {seeded["fab_a"]: 10 * H}
+    assert stats.pending_by_party == {seeded["titan"]: 10 * H}
     assert stats.total_seconds == 14 * H
     assert [s.status for s in detail["segments"]] == ["Open", "Pending", "In Progress"]
     assert [l["new_status"] for l in detail["logs"]] == ["Open", "Pending", "In Progress", "Closed"]
-    assert detail["logs"][1]["party"] == "Fab A"
+    assert detail["logs"][1]["party"] == "Titan"
 
 
 def test_aggregate_excludes_cancelled_and_ranks_pending(session, data):
@@ -143,7 +143,7 @@ def test_aggregate_excludes_cancelled_and_ranks_pending(session, data):
     metrics = {name: (mean, median) for name, mean, median in result["metrics"]}
     assert metrics["pending_seconds"] == (6.5 * H, 6.5 * H)
     assert result["pending_by_reason"] == [("等客戶（Fab）", 10 * H, 1), ("等料", 3 * H, 1)]
-    assert result["pending_by_party"] == [("Fab A", "Fab", 10 * H, 1)]
+    assert result["pending_by_party"] == [("Titan", "Fab", 10 * H, 1)]
     assert [row["id"] for row in result["per_issue"]] == [data[0].id, data[1].id]
 
 

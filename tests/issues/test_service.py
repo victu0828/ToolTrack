@@ -66,19 +66,19 @@ def test_pending_requires_reason(session, issue):
 def test_reason_linked_to_type_requires_matching_party(session, issue, seeded):
     with pytest.raises(ValidationError):   # 沒選對象
         service.change_status(session, issue.id, "Pending", pending_reason_id=R_FAB, changed_at=T1, now=NOW)
-    with pytest.raises(ValidationError):   # 類型不符：Fabless A 是 Fabless
+    with pytest.raises(ValidationError):   # 類型不符：Meridian 是 Fabless
         service.change_status(session, issue.id, "Pending", pending_reason_id=R_FAB,
-                              party_id=seeded["fabless_a"], changed_at=T1, now=NOW)
+                              party_id=seeded["meridian"], changed_at=T1, now=NOW)
     service.change_status(session, issue.id, "Pending", pending_reason_id=R_FAB,
-                          party_id=seeded["fab_a"], changed_at=T1, now=NOW)
-    assert (issue.status, issue.pending_reason_id, issue.party_id) == ("Pending", R_FAB, seeded["fab_a"])
+                          party_id=seeded["titan"], changed_at=T1, now=NOW)
+    assert (issue.status, issue.pending_reason_id, issue.party_id) == ("Pending", R_FAB, seeded["titan"])
     last = service.get_logs(session, issue.id)[-1]
-    assert (last.pending_reason_id, last.party_id) == (R_FAB, seeded["fab_a"])
+    assert (last.pending_reason_id, last.party_id) == (R_FAB, seeded["titan"])
 
 
 def test_reason_without_type_ignores_party(session, issue, seeded):
     service.change_status(session, issue.id, "Pending", pending_reason_id=R_PARTS,
-                          party_id=seeded["fab_a"], changed_at=T1, now=NOW)
+                          party_id=seeded["titan"], changed_at=T1, now=NOW)
     assert issue.party_id is None
 
 
@@ -98,7 +98,7 @@ def test_disabled_reason_cannot_be_picked_for_new_records(session, issue):
 
 def test_leaving_pending_clears_reason_and_party(session, issue, seeded):
     service.change_status(session, issue.id, "Pending", pending_reason_id=R_FAB,
-                          party_id=seeded["fab_a"], changed_at=T1, now=NOW)
+                          party_id=seeded["titan"], changed_at=T1, now=NOW)
     service.change_status(session, issue.id, "In Progress", changed_at=T2, now=NOW)
     assert (issue.pending_reason_id, issue.party_id) == (None, None)
 
@@ -106,7 +106,7 @@ def test_leaving_pending_clears_reason_and_party(session, issue, seeded):
 def test_changing_reason_while_pending_writes_a_log(session, issue, seeded):
     service.change_status(session, issue.id, "Pending", pending_reason_id=R_PARTS, changed_at=T1, now=NOW)
     service.change_status(session, issue.id, "Pending", pending_reason_id=R_ATE,
-                          party_id=seeded["ate_vendor_a"], changed_at=T2, now=NOW)
+                          party_id=seeded["atlas"], changed_at=T2, now=NOW)
     logs = service.get_logs(session, issue.id)
     assert [(l.old_status, l.new_status, l.pending_reason_id) for l in logs[-2:]] == [
         ("Open", "Pending", R_PARTS), ("Pending", "Pending", R_ATE)]
@@ -182,7 +182,7 @@ def several(session, seeded):
     b = service.create_issue(session, tool_id="T02", description="B stage 卡住", opened_at=T0, now=NOW)
     c = service.create_issue(session, tool_id="T02", description="C 已解決", opened_at=T0, now=NOW)
     d = service.create_issue(session, tool_id="T01", description="D 最近才開", opened_at="2026-12-09T00:00:00Z", now=NOW)
-    service.change_status(session, b.id, "Pending", pending_reason_id=R_FAB, party_id=seeded["fab_a"],
+    service.change_status(session, b.id, "Pending", pending_reason_id=R_FAB, party_id=seeded["titan"],
                           changed_at=T1, now=NOW)
     service.change_status(session, c.id, "Closed", changed_at=T1, now=NOW)
     return a, b, c, d
@@ -196,7 +196,7 @@ def test_open_view_hides_closed(session, several):
 
 def test_pending_view_shows_reason_and_party(session, several):
     rows = service.issue_rows(session, view="pending", now=NOW)
-    assert [(r["pending_reason"], r["party"]) for r in rows] == [("等客戶（Fab）", "Fab A")]
+    assert [(r["pending_reason"], r["party"]) for r in rows] == [("等客戶（Fab）", "Titan")]
 
 
 def test_stale_view_uses_threshold(session, several):
@@ -213,7 +213,7 @@ def test_filters_by_tool_status_and_keyword(session, several):
     assert [r["id"] for r in service.issue_rows(session, view="all", tool_id="T02", now=NOW)] == [b.id, c.id]
     assert [r["id"] for r in service.issue_rows(session, view="all", status="Closed", now=NOW)] == [c.id]
     assert [r["id"] for r in service.issue_rows(session, view="all", keyword="STAGE", now=NOW)] == [b.id]
-    assert [r["id"] for r in service.issue_rows(session, view="all", keyword="fab a", now=NOW)] == [b.id]
+    assert [r["id"] for r in service.issue_rows(session, view="all", keyword="titan", now=NOW)] == [b.id]
 
 
 def test_choices_and_submodules(session, issue):

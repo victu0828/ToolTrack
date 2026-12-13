@@ -66,11 +66,11 @@ def test_opened_time_for_tests_and_events(session, seeded):
 # ---------------------------------------------------------------- 刪除最後一筆紀錄
 
 def test_undo_restores_the_previous_status_and_pending_details(session, issue, seeded):
-    issues.change_status(session, issue.id, "Pending", pending_reason_id=R_FAB, party_id=seeded["fab_a"],
+    issues.change_status(session, issue.id, "Pending", pending_reason_id=R_FAB, party_id=seeded["titan"],
                          changed_at=t(6), now=NOW)
     issues.change_status(session, issue.id, "In Progress", changed_at=t(7), now=NOW)     # 填錯了
     issues.undo_last_log(session, issue.id, now=NOW)
-    assert (issue.status, issue.pending_reason_id, issue.party_id) == ("Pending", R_FAB, seeded["fab_a"])
+    assert (issue.status, issue.pending_reason_id, issue.party_id) == ("Pending", R_FAB, seeded["titan"])
     assert [l.new_status for l in issues.get_logs(session, issue.id)] == ["Open", "Pending"]
 
     issues.undo_last_log(session, issue.id, now=NOW)
@@ -161,10 +161,10 @@ def test_status_of_a_middle_record_can_be_corrected(session, issue, history):
 
 def test_pending_reason_and_party_of_a_record_can_be_corrected(session, issue, history, seeded):
     issues.edit_log(session, history[2].id, new_status="Pending", pending_reason_id=R_FAB,
-                    party_id=seeded["fab_a"], now=NOW)
-    assert (history[2].pending_reason_id, history[2].party_id) == (R_FAB, seeded["fab_a"])
+                    party_id=seeded["titan"], now=NOW)
+    assert (history[2].pending_reason_id, history[2].party_id) == (R_FAB, seeded["titan"])
     stats = issues.issue_detail(session, issue.id, now=NOW)["stats"]
-    assert stats.pending_by_reason == {R_FAB: 4 * H} and stats.pending_by_party == {seeded["fab_a"]: 4 * H}
+    assert stats.pending_by_reason == {R_FAB: 4 * H} and stats.pending_by_party == {seeded["titan"]: 4 * H}
 
 
 def test_record_edits_follow_the_same_pending_rules(session, issue, history, seeded):
@@ -174,7 +174,7 @@ def test_record_edits_follow_the_same_pending_rules(session, issue, history, see
         issues.edit_log(session, history[1].id, new_status="Pending", pending_reason_id=R_FAB, now=NOW)
     with pytest.raises(ValidationError):   # 對象類型要相符
         issues.edit_log(session, history[1].id, new_status="Pending", pending_reason_id=R_FAB,
-                        party_id=seeded["fabless_a"], now=NOW)
+                        party_id=seeded["meridian"], now=NOW)
     with pytest.raises(ValidationError):   # 「其他」要有說明
         issues.edit_log(session, history[1].id, new_status="Pending", pending_reason_id=6, now=NOW)
     with pytest.raises(ValidationError):
@@ -185,9 +185,9 @@ def test_record_edits_follow_the_same_pending_rules(session, issue, history, see
 
 def test_editing_the_last_record_changes_the_current_state(session, issue, history, seeded):
     issues.edit_log(session, history[3].id, new_status="Pending", pending_reason_id=R_FAB,
-                    party_id=seeded["fab_a"], now=NOW)
+                    party_id=seeded["titan"], now=NOW)
     assert (issue.status, issue.pending_reason_id, issue.party_id, issue.closed_at) == (
-        "Pending", R_FAB, seeded["fab_a"], None)
+        "Pending", R_FAB, seeded["titan"], None)
     issues.edit_log(session, history[3].id, new_status="Closed", now=NOW)
     assert (issue.status, issue.pending_reason_id, issue.closed_at) == ("Closed", None, t(12))
 

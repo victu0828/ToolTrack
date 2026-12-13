@@ -153,7 +153,7 @@ def test_lookup_tables_can_be_added_renamed_and_disabled(session, seeded):
     assert "代理商 A" not in [t.name for t in core.list_party_types(session, active_only=True)]
     assert "代理商 A" in [t.name for t in core.list_party_types(session)]
 
-    core.save_party(session, seeded["fab_a"], "Fab A", FAB, "TW", is_active=False)
+    core.save_party(session, seeded["titan"], "Titan", FAB, "TW", is_active=False)
     assert [p.name for p in core.list_parties(session, type_id=FAB, active_only=True)] == []
 
     reason = core.save_pending_reason(session, None, "等代理商", party_type_id=new_type.id, sort_order=55)

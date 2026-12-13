@@ -46,7 +46,7 @@ def data(session, seeded):
         return issues.create_issue(session, tool_id="T01", description=text, opened_at=opened, now=NOW).id
 
     a = issue("一直在等 Fab", at("2026-11-25", 10))
-    issues.change_status(session, a, "Pending", pending_reason_id=R_FAB, party_id=seeded["fab_a"],
+    issues.change_status(session, a, "Pending", pending_reason_id=R_FAB, party_id=seeded["titan"],
                          changed_at=at("2026-11-26", 10), now=NOW)
     b = issue("本週開本週關", at("2026-12-08", 9))
     issues.change_status(session, b, "In Progress", changed_at=at("2026-12-09", 10), now=NOW)
@@ -235,7 +235,7 @@ def test_daily_detail_marks_and_order(session, data):
     note = dict(zip(page.headers, page.rows[1]))
     assert note["當日異動"] == "Open（進度更新 1 筆）" and note["期末狀態"] == "Open"
     idle = dict(zip(page.headers, page.rows[3]))
-    assert (idle["期末狀態"], idle["Pending 原因"], idle["等待對象"]) == ("Pending", "等客戶（Fab）", "Fab A")
+    assert (idle["期末狀態"], idle["Pending 原因"], idle["等待對象"]) == ("Pending", "等客戶（Fab）", "Titan")
     assert idle["本週異動"] == "" and idle["未更新天數"] == 15
 
 

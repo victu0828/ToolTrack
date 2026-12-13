@@ -174,7 +174,7 @@ def test_status_dialog_has_result_fields_and_same_pending_logic(cfg, Session, te
     qh.select_combo(dialog.status, "Pending")
     qh.select_combo(dialog.reason, R_FAB)
     assert dialog.form.isRowVisible(dialog.party)
-    assert dialog.values()["party_id"] == seeded["fab_a"]     # 機台預設對象照樣自動帶入
+    assert dialog.values()["party_id"] == seeded["titan"]     # 機台預設對象照樣自動帶入
 
     qh.select_combo(dialog.status, "Closed")
     assert "關閉測試前請先填寫結果。" in dialog.hint.text()
@@ -291,7 +291,7 @@ def test_stats_page(tab, Session, seeded, tmp_path, monkeypatch):
     a = _make(Session, tool_id="T01", category_id=QUAL, title="Leak rate", opened_at=ago(12))
     _make(Session, tool_id="T02", category_id=VERIF, title="Alarm 核對", opened_at=ago(5))
     with session_scope(Session) as s:
-        service.change_status(s, a, "Pending", pending_reason_id=R_FAB, party_id=seeded["fab_a"], changed_at=ago(10))
+        service.change_status(s, a, "Pending", pending_reason_id=R_FAB, party_id=seeded["titan"], changed_at=ago(10))
         service.change_status(s, a, "Closed", result="Pass", changed_at=ago(4))
     tab.pages.setCurrentIndex(1)
     stats = tab.stats

@@ -32,7 +32,7 @@ def filled(session, seeded):
     """每個模組都有資料，而且包含容易出錯的內容：逗號、引號、換行、空字串、空值。"""
     issue = issues.create_issue(session, tool_id="T01", description='漏氣, "很嚴重"\n第二行', submodule="",
                                 category_id=seeded["leaf"], opened_at="2026-12-01T01:00:00Z")
-    issues.change_status(session, issue.id, "Pending", pending_reason_id=R_FAB, party_id=seeded["fab_a"],
+    issues.change_status(session, issue.id, "Pending", pending_reason_id=R_FAB, party_id=seeded["titan"],
                          note="等 Fab, 下週回覆", changed_at="2026-12-02T01:00:00Z")
     run = runs.create_run(session, wafer_id="W#01", tool_id="T01", start_time="2026-12-03T01:00:00Z",
                           end_time="2026-12-03T03:00:00Z", fail_die=7, issue_id=issue.id)
