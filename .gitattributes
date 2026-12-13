@@ -1,0 +1,8 @@
+# 換行符號：.bat 一定要 CRLF 才能在 Windows 執行，其餘文字檔交給 git 自動處理
+* text=auto
+*.bat text eol=crlf
+*.py text
+*.md text
+*.png binary
+*.xlsx binary
+*.db binary

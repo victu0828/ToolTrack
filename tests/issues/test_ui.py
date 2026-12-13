@@ -1,0 +1,216 @@
+"""Issues 分頁的畫面測試。對話框不真的跳出來，改由測試直接填欄位再按確定。"""
+
+import pytest
+
+from tooltrack.core import qt_helpers as qh
+from tooltrack.core import services as core
+from tooltrack.core import timeutil
+from tooltrack.core.db import session_scope
+from tooltrack.issues import service
+from tooltrack.issues.ui.dialogs import IssueDialog, LogEditDialog, StatusDialog
+from tooltrack.issues.ui.tab import IssuesTab
+
+from ..conftest import FAB, R_FAB, R_OTHER, R_PARTS
+
+
+def ago(hours):
+    return timeutil.add_seconds(timeutil.now_iso(), -int(hours * 3600))
+
+
+@pytest.fixture
+def tab(qtbot, cfg, Session, seeded, dialogs):
+    widget = IssuesTab(cfg, Session)
+    qtbot.addWidget(widget)
+    widget.resize(1300, 800)
+    widget.show()
+    return widget
+
+
+@pytest.fixture
+def auto_dialog(monkeypatch):
+    """讓 run_dialog 不等人操作：先交給測試填欄位，再按確定。"""
+    fillers = []
+
+    def fake_run(dialog):
+        if fillers:
+            fillers.pop(0)(dialog)
+        dialog.accept()
+        return dialog.result() == dialog.DialogCode.Accepted
+
+    monkeypatch.setattr(qh, "run_dialog", fake_run)
+    return fillers
+
+
+def _make(Session, **kwargs):
+    with session_scope(Session) as s:
+        return service.create_issue(s, **kwargs).id
+
+
+def test_new_issue_through_the_dialog(tab, Session, auto_dialog):
+    def fill(dialog):
+        assert isinstance(dialog, IssueDialog)
+        qh.select_combo(dialog.tool, "T02")
+        dialog.submodule.setCurrentText("Stage")
+        dialog.description.setPlainText("Encoder error")
+        dialog.next_action.setText("校正")
+
+    auto_dialog.append(fill)
+    issue_id = tab.tracking.new_issue()
+
+    assert tab.tracking.current_issue_id() == issue_id
+    row = tab.tracking.rows[0]
+    assert (row["tool_id"], row["status"], row["submodule"], row["next_action"]) == ("T02", "Open", "Stage", "校正")
+    with session_scope(Session) as s:
+        assert len(service.get_logs(s, issue_id)) == 1
+
+
+def test_invalid_input_keeps_the_dialog_open(tab, cfg, Session, dialogs):
+    dialog = IssueDialog(cfg, Session)
+    dialog.on_submit = tab.tracking._create
+    dialog.accept()                                   # 沒填問題描述
+    assert dialog.result() != dialog.DialogCode.Accepted
+    assert dialogs["warn"] == ["請填寫問題描述"]
+    assert tab.tracking.rows == []
+
+
+def test_status_dialog_shows_reason_and_party_only_when_needed(cfg, Session, seeded, qtbot):
+    issue_id = _make(Session, tool_id="T01", description="x")
+    with session_scope(Session) as s:
+        row = service.issue_rows(s)[0]
+    dialog = StatusDialog(cfg, Session, row, row["last_changed_at"])
+    qtbot.addWidget(dialog)
+
+    assert not dialog.form.isRowVisible(dialog.reason)
+    assert not dialog.form.isRowVisible(dialog.party)
+
+    qh.select_combo(dialog.status, "Pending")
+    qh.select_combo(dialog.reason, R_PARTS)           # 等料：不需要選對象
+    assert dialog.form.isRowVisible(dialog.reason)
+    assert not dialog.form.isRowVisible(dialog.party)
+    assert dialog.values()["party_id"] is None
+
+    qh.select_combo(dialog.reason, R_FAB)             # 等客戶（Fab）：只列 Fab 的對象
+    assert dialog.form.isRowVisible(dialog.party)
+    assert [dialog.party.itemText(i) for i in range(dialog.party.count())] == ["Fab A"]
+    # T01 的預設對象是 Fab A（類型相符），自動帶入
+    assert dialog.values()["party_id"] == seeded["fab_a"]
+    assert issue_id
+
+    qh.select_combo(dialog.reason, R_OTHER)
+    assert "說明必填" in dialog.hint.text()
+
+
+def test_default_party_is_not_used_when_type_differs(cfg, Session, seeded, qtbot):
+    _make(Session, tool_id="T01", description="x")    # T01 預設對象 Fab A 是 Fab
+    with session_scope(Session) as s:
+        core.save_party(s, None, "聯發科二部", 2)
+        row = service.issue_rows(s)[0]
+    dialog = StatusDialog(cfg, Session, row)
+    qtbot.addWidget(dialog)
+    qh.select_combo(dialog.status, "Pending")
+    qh.select_combo(dialog.reason, 3)                 # 等客戶（Fabless）
+    names = [dialog.party.itemText(i) for i in range(dialog.party.count())]
+    assert "Fab A" not in names and "Fabless A" in names
+
+
+def test_change_status_updates_list_detail_and_timeline(tab, Session, seeded, auto_dialog):
+    issue_id = _make(Session, tool_id="T01", description="Dry pump 過載", opened_at=ago(30))
+    tab.refresh()
+    tab.tracking.select_issue(issue_id)
+
+    def fill(dialog):
+        assert isinstance(dialog, StatusDialog)
+        qh.select_combo(dialog.status, "Pending")
+        qh.select_combo(dialog.reason, R_FAB)
+        dialog.time.set_value(ago(10))
+        dialog.note.setPlainText("等機台時間")
+
+    auto_dialog.append(fill)
+    tab.tracking.change_status()
+
+    row = tab.tracking.rows[0]
+    assert (row["status"], row["pending_reason"], row["party"]) == ("Pending", "等客戶（Fab）", "Fab A")
+    detail = tab.tracking.detail
+    assert "Pending" in detail.title.text() and "Fab A" in detail.title.text()
+    assert detail.log_table.rowCount() == 2
+    labels = [detail.stats_table.item(r, 0).text().strip() for r in range(detail.stats_table.rowCount())]
+    values = [detail.stats_table.item(r, 1).text() for r in range(detail.stats_table.rowCount())]
+    assert labels[:5] == ["等待處理", "處理時間", "卡住時間（合計）", "原因：等客戶（Fab）", "對象：Fab A"]
+    assert values[0] == "20 小時 0 分" and values[2] == "10 小時 0 分"
+    # 時間軸兩段，寬度比例約 2 : 1
+    rects = detail.timeline.segment_rects()
+    assert len(rects) == 2
+    assert 1.8 < rects[0].width() / rects[1].width() < 2.2
+
+
+def test_grouping_views_and_stale_marking(tab, Session, seeded):
+    old = _make(Session, tool_id="T01", description="很久沒動", opened_at=ago(24 * 20))
+    new = _make(Session, tool_id="T02", description="剛開")
+    done = _make(Session, tool_id="T02", description="做完")
+    with session_scope(Session) as s:
+        service.change_status(s, done, "Closed")
+    tracking = tab.tracking
+    tracking.refresh()
+
+    # 未關閉：依機台分組
+    tops = [tracking.tree.topLevelItem(i).text(0) for i in range(tracking.tree.topLevelItemCount())]
+    assert tops == ["T01（1）", "T02（1）"]
+    assert "1 筆超過 7 天未更新" in tracking.count_label.text()
+    stale_item = tracking.tree.topLevelItem(0).child(0)
+    assert stale_item.foreground(0).color().name() == "#c62828"
+
+    qh.select_combo(tracking.view_combo, "stale")
+    assert [r["id"] for r in tracking.rows] == [old]
+    qh.select_combo(tracking.view_combo, "all")
+    assert {r["id"] for r in tracking.rows} == {old, new, done}
+    assert tracking.group_combo.currentData() == ""
+    tracking.keyword.setText("剛開")
+    assert [r["id"] for r in tracking.rows] == [new]
+
+
+def test_edit_log_from_detail(tab, cfg, Session, seeded, auto_dialog):
+    issue_id = _make(Session, tool_id="T01", description="x", opened_at=ago(5))
+    tab.refresh()
+    tab.tracking.select_issue(issue_id)
+    detail = tab.tracking.detail
+    detail.log_table.selectRow(0)
+
+    def fill(dialog):
+        assert isinstance(dialog, LogEditDialog)
+        dialog.time.set_value(ago(8))
+        dialog.note.setPlainText("補正開立時間")
+
+    auto_dialog.append(fill)
+    detail.edit_log()
+    with session_scope(Session) as s:
+        log = service.get_logs(s, issue_id)[0]
+        assert log.note == "補正開立時間"
+        assert 7.9 * 3600 < timeutil.seconds_between(log.changed_at, timeutil.now_iso()) < 8.1 * 3600
+
+
+def test_stats_page_and_export(tab, cfg, Session, seeded, tmp_path, monkeypatch):
+    issue_id = _make(Session, tool_id="T01", description="x", submodule="Pump", opened_at=ago(12))
+    with session_scope(Session) as s:
+        service.change_status(s, issue_id, "Pending", pending_reason_id=R_FAB, party_id=seeded["fab_a"],
+                              changed_at=ago(10))
+        service.change_status(s, issue_id, "Closed", changed_at=ago(4))
+    tab.pages.setCurrentIndex(1)
+    stats = tab.stats
+    assert "共 1 筆" in stats.summary.text()
+    assert stats.metric_table.item(2, 0).text() == "卡住時間（合計）"
+    assert stats.metric_table.item(2, 1).text() == "6 小時 0 分"
+    assert stats.reason_table.item(0, 0).text() == "等客戶（Fab）"
+    assert [stats.party_table.item(0, c).text() for c in range(2)] == ["Fab A", "Fab"]
+
+    target = tmp_path / "stats.csv"
+    monkeypatch.setattr(qh, "ask_save_path", lambda parent, name: str(target))
+    stats.export()
+    text = target.read_text(encoding="utf-8-sig")
+    assert "卡住時間（合計）,6.0,6.0,1" in text and "Fab A,6.0,Fab,1" in text
+    assert FAB == 1
+
+
+def test_other_modules_can_open_issues_through_the_tab(tab, auto_dialog):
+    auto_dialog.append(lambda dialog: None)           # 內容已預先填好，直接確定
+    issue_id = tab.create_issue("T02", "Wafer W-1 跑貨異常")
+    assert tab.issue_choices() == [(issue_id, f"#{issue_id} [T02] Wafer W-1 跑貨異常")]

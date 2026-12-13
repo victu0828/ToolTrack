@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tooltrack"
+description = "機台問題與量產追蹤系統"
+requires-python = ">=3.10"
+dynamic = ["version"]
+dependencies = [
+    "PySide6-Essentials>=6.5",
+    "SQLAlchemy>=2.0",
+    "alembic>=1.13",
+    "openpyxl>=3.1",
+    "tzdata",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "pytest-qt>=4", "pyinstaller>=6"]
+
+[project.gui-scripts]
+tooltrack = "tooltrack.main:main"
+
+[tool.setuptools.dynamic]
+# 版本號的唯一來源是 src/tooltrack/version.py
+version = { attr = "tooltrack.version.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+tooltrack = ["core/migrations/*.py", "core/migrations/*.md", "core/migrations/versions/*.py"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+qt_api = "pyside6"

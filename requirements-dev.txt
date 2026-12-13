@@ -1,0 +1,5 @@
+# 開發、測試、打包需要的套件
+-r requirements.txt
+pytest>=7
+pytest-qt>=4
+pyinstaller>=6
