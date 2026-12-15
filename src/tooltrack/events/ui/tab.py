@@ -11,10 +11,11 @@ from typing import Optional
 from PySide6.QtWidgets import QComboBox, QTabWidget, QVBoxLayout, QWidget
 
 from ...core import qt_helpers as qh
-from ...core import timeutil
+from ...core import sorting, timeutil
 from ...core.config import AppConfig
 from ...core.db import session_scope
 from ...core.i18n import tr
+from ...core.statuses import STATUSES
 from ...core.workflow_views import StatsViewBase, TrackingViewBase
 from ...core.workflow_widgets import DetailPanel
 from .. import service
@@ -85,7 +86,6 @@ class EventDetail(DetailPanel):
 class EventTracking(TrackingViewBase):
     key = "events"
     weights = [1.8, 1.7, 3.2, 1.6, 1.5, 2.1, 1.6, 1.3, 1.5, 1.2, 1.9, 1.6, 1.6]
-    time_columns = [(5, "target_date"), (11, "created_at"), (12, "last_changed_at")]
     export_name = "events.xlsx"
     default_group = {"open": "type", "pending": "pending_reason", "stale": "", service.OVERDUE: "", "all": ""}
 
@@ -94,6 +94,14 @@ class EventTracking(TrackingViewBase):
     def column_headers(self) -> list[str]:
         return [tr("編號"), tr("類型"), tr("標題"), tr("狀態"), tr("階段"), tr("預定日期"), tr("Pending 原因"),
                 tr("等待對象"), tr("相關對象"), tr("機台"), tr("下一步"), tr("開立時間"), tr("最後紀錄")]
+
+    def sort_getters(self) -> list:
+        by, text = sorting.by, sorting.text
+        # 階段照設定頁排的順序（先類型、再階段），不是照名稱
+        stage = sorting.named("stage", lambda row: row["stage_rank"] if row["stage"] else None)
+        return [by("id"), text("type"), text("title"), sorting.ranked("status", STATUSES), stage,
+                by("target_date"), text("pending_reason"), text("party"), text("related_party"), text("tool"),
+                text("next_action"), by("created_at"), by("last_changed_at")]
 
     def group_choices(self) -> list[tuple]:
         return [("type", tr("依類型")), ("status", tr("依狀態")), ("stage", tr("依階段")),

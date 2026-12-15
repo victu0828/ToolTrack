@@ -238,12 +238,25 @@ Notes:
   - Once you drag a column edge, that table behaves like Excel: only the dragged column changes, the others stay fixed, a horizontal scroll bar appears when the table is wider than the window, and resizing the window no longer adjusts it.
   - Adjusted widths are remembered and restored next time.
   - To go back to automatic widths, right-click the table header and choose **Reset to automatic column widths**.
-- Sorting: in the Issues, Runs, SAT, Events and Actions lists, click the header of a time-related column to step through three orders:
+- Sorting: in the Issues, Runs, SAT, Events and Actions lists, click any column header to step through three orders:
   1. **Last changed** (the default): the most recently changed record first.
-  2. **Ascending** by the clicked column, earliest first.
-  3. **Descending** by the clicked column, latest first.
+  2. **Ascending** by the clicked column, marked ▲ in the header.
+  3. **Descending** by the clicked column, marked ▼.
 
-  A third click goes back to last changed. The sortable columns are Opened and Last record (Issues, SAT), plus Target date (Events); Date, Start, End, Run time and Retest time (total) (Runs); Due date, Created and Done at (Actions). Records with no value in the column (not finished, no due date) always come last. An arrow in the header shows the direction, the current order is shown above the list, and each list remembers its own order for next time. When a list is grouped, the order applies inside each group.
+  A third click goes back to last changed; clicking another column starts with ascending on that column. Each column is ordered by what it means:
+
+  | Column | Order |
+  |---|---|
+  | ID, linked issue | As numbers: #2 comes before #10 |
+  | Tool, Wafer ID and other text (category, content, owner, party, note, custom fields) | Case-insensitive, with digits read as numbers: Tool2 comes before Tool10. Chinese text follows character code order, so identical values end up together |
+  | Status | Workflow order: Open → In Progress → Pending → Monitoring → Closed → Cancelled |
+  | Stage (Events) | The stage order set in Settings |
+  | Result (SAT) | Pass → Fail → NA |
+  | Done (Actions) | Ascending puts open actions first. Clicking the header only sorts; clicking a box below marks the action done |
+  | Fail die, retest count | As numbers |
+  | Times, dates, durations | Chronological, or by length for durations |
+
+  Records with no value in the column (not finished, no due date, no owner) always come last. Records with the same value are ordered by last change, most recent first. The current order is shown above the list, and each list remembers its own order for next time. When a list is grouped, the order applies inside each group, and exports follow the order on screen.
 - Every list has **Export** to Excel (.xlsx) or CSV, which saves what is currently shown after filtering. Default file names include the ISO week and date (for example `issues_2026-W50_2026-12-11.xlsx`). Excel files are formatted: frozen header row, borders, column widths fitted to the content and filters enabled.
 - All times are stored in UTC and shown in the time zone set in Settings (Asia/Taipei by default; Asia/Tokyo and others are available).
 

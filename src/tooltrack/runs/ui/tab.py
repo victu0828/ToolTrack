@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 
 from ...core import qt_helpers as qh
 from ...core import services as core
-from ...core import timeutil
+from ...core import sorting, timeutil
 from ...core.config import AppConfig
 from ...core.db import session_scope
 from ...core.i18n import tr
@@ -55,13 +55,14 @@ class RunsTab(QWidget):
                                     tr("備註")],
                        [0.7, 2, 1.3, 1.4, 1.8, 1.8, 1.5, 1, 1, 1.5, 0.8, 2.5],
                        store=cfg.column_widths, key="runs.list")
-        # 點時間欄位的標題切換排序：最後更動時間 → 升序 → 降序
-        self.sorter = qh.TimeSort(
+        # 點任何一欄的標題切換排序：最後更動時間 → 升序 → 降序
+        by, text = sorting.by, sorting.text
+        self.sorter = qh.HeaderSort(
             self.table.horizontalHeader(),
-            [(index, name, lambda row, name=name: row[name]) for index, name in
-             ((3, "run_date"), (4, "start_time"), (5, "end_time"), (6, "run_seconds"),
-              (9, "retest_total_seconds"))],
-            lambda row: row["updated_at"], self.refresh, cfg.sort_orders, "runs.list")
+            sorting.columns([by("id"), text("wafer_id"), text("tool_id"), by("run_date"), by("start_time"),
+                             by("end_time"), by("run_seconds"), by("fail_die"), by("retest_count"),
+                             by("retest_total_seconds"), by("issue_id"), text("note")]),
+            by("updated_at"), self.refresh, cfg.sort_orders, "runs.list")
 
         self.retest_new = QPushButton(tr("新增重測"))
         self.retest_edit = QPushButton(tr("編輯重測"))

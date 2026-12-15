@@ -11,10 +11,11 @@ from typing import Optional
 from PySide6.QtWidgets import QComboBox, QPushButton, QTabWidget, QVBoxLayout, QWidget
 
 from ...core import qt_helpers as qh
-from ...core import timeutil
+from ...core import sorting, timeutil
 from ...core.config import AppConfig
 from ...core.db import session_scope
 from ...core.i18n import tr
+from ...core.statuses import STATUSES
 from ...core.workflow_views import StatsViewBase, TrackingViewBase
 from ...core.workflow_widgets import DetailPanel
 from .. import service
@@ -67,7 +68,6 @@ class TestTracking(TrackingViewBase):
     __test__ = False
     key = "sat"
     weights = [1.4, 1.4, 1.7, 2.6, 1.6, 1.1, 1.9, 1.3, 3, 1.7, 1.7, 1]
-    time_columns = [(9, "created_at"), (10, "last_changed_at")]
     export_name = "tests.xlsx"
     default_group = {"open": "category", "pending": "pending_reason", "stale": "", "all": ""}
 
@@ -80,6 +80,12 @@ class TestTracking(TrackingViewBase):
     def column_headers(self) -> list[str]:
         return [tr("編號"), tr("機台"), tr("大分類"), tr("測試名稱"), tr("狀態"), tr("結果"),
                 tr("Pending 原因"), tr("對象"), tr("要做什麼"), tr("開立時間"), tr("最後紀錄"), "Issue"]
+
+    def sort_getters(self) -> list:
+        by, text = sorting.by, sorting.text
+        return [by("id"), text("tool_id"), text("category"), text("title"), sorting.ranked("status", STATUSES),
+                sorting.ranked("result", RESULTS), text("pending_reason"), text("party"), text("description"),
+                by("created_at"), by("last_changed_at"), by("issue_id")]
 
     def group_choices(self) -> list[tuple]:
         return [("category", tr("依大分類")), ("tool_id", tr("依機台")), ("status", tr("依狀態")),

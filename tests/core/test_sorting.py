@@ -1,4 +1,4 @@
-"""清單排序的三種排法：最後更動時間、升序、降序。"""
+"""清單排序：三種排法（最後更動時間、升序、降序），以及各種欄位怎麼比大小。"""
 
 import pytest
 
@@ -56,14 +56,77 @@ def test_ascending_and_descending():
 
 
 def test_rows_without_a_value_always_go_last():
-    assert order(ASC, "done") == [2, 4, 1, 3]                 # 沒有完成時間的 #1、#3 排最後，維持原本先後
-    assert order(DESC, "done") == [4, 2, 1, 3]
+    assert order(ASC, "done") == [2, 4, 3, 1]                 # 沒有完成時間的排最後，彼此依最後更動時間
+    assert order(DESC, "done") == [4, 2, 3, 1]
 
 
-def test_equal_values_keep_their_original_order():
-    rows = [{"id": n, "day": "2026-12-11", "updated": "x"} for n in (5, 3, 9)]
+def test_equal_values_are_ordered_by_last_change():
+    rows = [{"id": 5, "owner": "Amy", "updated": "2026-12-01"}, {"id": 3, "owner": "Bob", "updated": "2026-12-05"},
+            {"id": 9, "owner": "Amy", "updated": "2026-12-09"}, {"id": 7, "owner": "Bob", "updated": "2026-12-02"},
+            {"id": 1, "owner": "", "updated": "2026-12-03"}, {"id": 2, "owner": "", "updated": "2026-12-08"}]
+    get, updated = sorting.text("owner"), sorting.by("updated")
+    # 同一個負責人裡面，最近改過的在前；升序降序都一樣。沒有負責人的排最後
+    assert ids(sorting.sort_rows(rows, ASC, get, updated)) == [9, 5, 3, 7, 2, 1]
+    assert ids(sorting.sort_rows(rows, DESC, get, updated)) == [3, 7, 9, 5, 2, 1]
+    assert ids(sorting.sort_rows(rows, UPDATED, get, updated)) == [9, 2, 3, 1, 7, 5]
+
+
+def test_rows_with_no_change_time_and_identical_rows_stay_put():
+    rows = [{"id": n, "day": "2026-12-11", "updated": None} for n in (5, 3, 9)]
     for mode in (ASC, DESC, UPDATED):
-        assert ids(sorting.sort_rows(rows, mode, lambda row: row["day"], lambda row: row["updated"])) == [5, 3, 9]
+        assert ids(sorting.sort_rows(rows, mode, sorting.by("day"), sorting.by("updated"))) == [5, 3, 9]
+
+
+# ---------------------------------------------------------------- 各種欄位怎麼比大小
+
+def _sorted(values, mode=ASC, get=None):
+    rows = [{"v": value, "updated": "same"} for value in values]
+    return [row["v"] for row in sorting.sort_rows(rows, mode, get or sorting.text("v"), sorting.by("updated"))]
+
+
+def test_text_ignores_case_and_reads_numbers_as_numbers():
+    assert _sorted(["Tool10", "tool2", "Tool1", "TOOL3"]) == ["Tool1", "tool2", "TOOL3", "Tool10"]
+    assert _sorted(["PRB-12", "PRB-03", "CP-1", "prb-2"]) == ["CP-1", "prb-2", "PRB-03", "PRB-12"]
+    assert _sorted(["bob", "Amy", "carol", "amy"]) == ["Amy", "amy", "bob", "carol"]
+    assert _sorted(["LOT9", "LOT10", "LOT1"], DESC) == ["LOT10", "LOT9", "LOT1"]
+    assert _sorted(["W-2", "10", "9", "W-10"]) == ["9", "10", "W-2", "W-10"]          # 純數字在文字前面
+
+
+def test_text_treats_blank_and_spacing_sensibly():
+    assert _sorted(["b", "", "a", None, "  "]) == ["a", "b", "", None, "  "]          # 空白的都排最後
+    assert sorting.natural("  多行\n內容  ") == sorting.natural("多行 內容")           # 換行與多餘空白不影響
+    assert sorting.natural("PRB-03") == sorting.natural("prb-3")
+    assert sorting.natural("") is None and sorting.natural(None) is None and sorting.natural(0) is not None
+
+
+def test_chinese_text_groups_identical_values_together():
+    values = ["會議追蹤", "日常", "客戶要求", "日常", "會議追蹤"]
+    result = _sorted(values)
+    assert result == sorted(values)                            # 依字元內碼
+    assert result == ["客戶要求", "日常", "日常", "會議追蹤", "會議追蹤"]         # 相同的排在一起
+
+
+def test_numbers_and_ids_compare_as_numbers():
+    assert _sorted([10, 2, 33, 1], get=sorting.by("v")) == [1, 2, 10, 33]             # 編號 #2 在 #10 前面
+    assert _sorted([10, None, 0, 2], DESC, sorting.by("v")) == [10, 2, 0, None]       # 0 是有值的
+
+
+def test_ranked_follows_the_given_order_not_the_alphabet():
+    statuses = ["Open", "In Progress", "Pending", "Monitoring", "Closed", "Cancelled"]
+    get = sorting.ranked("v", statuses)
+    mixed = ["Closed", "Open", "Cancelled", "Pending", "In Progress", "Monitoring"]
+    assert _sorted(mixed, get=get) == statuses                 # 照流程，不是照字母
+    assert _sorted(mixed, DESC, get) == statuses[::-1]
+    results = sorting.ranked("v", ["Pass", "Fail", "NA"])
+    assert _sorted(["NA", "", "Fail", "Pass", None], get=results) == ["Pass", "Fail", "NA", "", None]
+    assert _sorted(["Zeta", "Closed", "Alpha", "Open"], get=get) == ["Open", "Closed", "Alpha", "Zeta"]   # 不認得的排在後面
+
+
+def test_getters_carry_their_names():
+    getters = [sorting.by("id"), sorting.text("tool_id"), sorting.ranked("status", ["Open"]),
+               sorting.named("field:7", lambda row: row["x"])]
+    assert sorting.columns(getters) == [(0, "id", getters[0]), (1, "tool_id", getters[1]),
+                                        (2, "status", getters[2]), (3, "field:7", getters[3])]
 
 
 def test_numbers_sort_as_numbers_and_input_is_not_changed():
@@ -116,7 +179,7 @@ def titles(table):
 
 
 def make(table, store=None, calls=None):
-    return qh.TimeSort(table.horizontalHeader(),
+    return qh.HeaderSort(table.horizontalHeader(),
                        [(1, "created", lambda row: row["created"]), (2, "done", lambda row: row["done"])],
                        lambda row: row["updated"], lambda: calls.append(1) if calls is not None else None,
                        store, "demo.list")
@@ -160,7 +223,7 @@ def test_other_columns_are_not_sortable(table):
 def test_saved_order_is_restored_and_headers_explain_themselves(table):
     from PySide6.QtCore import Qt
     sorter = make(table, {"demo.list": ["done", "desc"]})
-    assert sorter.describe() == "排序：完成時間 降序" and ids(sorter.apply(ROWS)) == [4, 2, 1, 3]
+    assert sorter.describe() == "排序：完成時間 降序" and ids(sorter.apply(ROWS)) == [4, 2, 3, 1]
     assert titles(table) == ["編號", "建立時間", "完成時間 ▼"]
     model = table.horizontalHeader().model()
     tip = model.headerData(1, Qt.Orientation.Horizontal, Qt.ItemDataRole.ToolTipRole)
@@ -183,7 +246,7 @@ def test_tree_headers_get_the_arrow_too(qtbot):
     tree = QTreeWidget()
     qtbot.addWidget(tree)
     tree.setHeaderLabels(["編號", "開立時間"])
-    sorter = qh.TimeSort(tree.header(), [(1, "created", lambda row: row["created"])],
+    sorter = qh.HeaderSort(tree.header(), [(1, "created", lambda row: row["created"])],
                          lambda row: row["updated"], lambda: None)
     tree.header().sectionClicked.emit(1)
     tree.header().sectionClicked.emit(1)

@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 
 from . import qt_helpers as qh
 from . import services as core
-from . import timeutil
+from . import sorting, timeutil
 from .config import AppConfig
 from .db import session_scope
 from .i18n import tr
@@ -35,7 +35,6 @@ class TrackingViewBase(QWidget):
     changed = Signal()
     key = ""                       # 欄寬記憶用的名稱
     weights: list = []             # 自動模式下各欄寬度的比例
-    time_columns: list = []        # 可以點標題排序的時間欄位：[(第幾欄, 列資料的鍵)]
     export_name = "export.xlsx"
     default_group = {"open": "tool_id", "pending": "pending_reason", "stale": "", "all": ""}
 
@@ -84,11 +83,9 @@ class TrackingViewBase(QWidget):
         self.tree.setUniformRowHeights(True)
         self.tree.setIndentation(14)
         qh.scale_tree_columns(self.tree, self.weights, cfg.column_widths, f"{self.key}.list")
-        # 點時間欄位的標題切換排序：最後更動時間 → 升序 → 降序
-        self.sorter = qh.TimeSort(
-            self.tree.header(), [(index, name, lambda row, name=name: row[name])
-                                 for index, name in self.time_columns],
-            lambda row: row["updated_at"], self.refresh, cfg.sort_orders, f"{self.key}.list")
+        # 點任何一欄的標題切換排序：最後更動時間 → 升序 → 降序
+        self.sorter = qh.HeaderSort(self.tree.header(), sorting.columns(self.sort_getters()),
+                                    sorting.by("updated_at"), self.refresh, cfg.sort_orders, f"{self.key}.list")
 
         self.detail = self.make_detail()
         splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -129,6 +126,7 @@ class TrackingViewBase(QWidget):
     # ------------------------------------------------------------ 繼承時要提供
 
     def column_headers(self) -> list[str]: raise NotImplementedError
+    def sort_getters(self) -> list: raise NotImplementedError              # 每一欄怎麼排，順序同 column_headers
     def group_choices(self) -> list[tuple]: raise NotImplementedError       # [(列資料的鍵, 顯示文字)]
     def new_label(self) -> str: raise NotImplementedError
     def select_hint(self) -> str: raise NotImplementedError                 # 沒選項目時的提示

@@ -328,3 +328,41 @@ def test_groups_follow_a_sensible_order(tab, Session):
     assert tops() == ["SAT（1）", "Verification（1）", "Test case（1）"]
     qh.select_combo(tracking.group_combo, "status")
     assert tops() == ["Open（2）", "Monitoring（1）"]
+
+
+# ---------------------------------------------------------------- 點欄位的標題排序
+
+def _names(tracking):
+    tree = tracking.tree
+    return [tree.topLevelItem(i).text(3) for i in range(tree.topLevelItemCount())]
+
+
+def test_sat_columns_sort_by_what_they_mean(tab, Session):
+    with session_scope(Session) as s:
+        made = {}
+        for title, tool, now in (("Case 10", "T02", "2026-12-01T01:00:00Z"), ("case 2", "T01", "2026-12-02T01:00:00Z"),
+                                 ("Case 1", "T01", "2026-12-03T01:00:00Z"), ("Case 3", "T02", "2026-12-04T01:00:00Z")):
+            made[title] = service.create_test(s, tool_id=tool, category_id=QUAL, title=title,
+                                              opened_at="2026-11-30T00:00:00Z", now=now).id
+        for title, result, now in (("Case 10", "NA", "2026-12-05T00:00:00Z"), ("case 2", "Fail", "2026-12-06T00:00:00Z"),
+                                   ("Case 1", "Pass", "2026-12-07T00:00:00Z")):
+            service.change_status(s, made[title], "Closed", result=result, changed_at=now, now=now)
+    tracking, header = tab.tracking, tab.tracking.tree.header()
+    qh.select_combo(tracking.view_combo, "all")
+    qh.select_combo(tracking.group_combo, "")
+    assert _names(tracking) == ["Case 1", "case 2", "Case 10", "Case 3"]          # 預設：最近改過的在前
+    assert sorted(tracking.sorter.name_at) == list(range(len(tracking.headers)))
+
+    header.sectionClicked.emit(5)                             # 結果：Pass → Fail → NA，還沒有結果的排最後
+    assert _names(tracking) == ["Case 1", "case 2", "Case 10", "Case 3"]
+    assert tracking.sort_label.text() == "排序：結果 升序"
+    header.sectionClicked.emit(5)
+    assert _names(tracking) == ["Case 10", "case 2", "Case 1", "Case 3"]
+    header.sectionClicked.emit(3)                             # 測試名稱：不分大小寫，2 在 10 前面
+    assert _names(tracking) == ["Case 1", "case 2", "Case 3", "Case 10"]
+    header.sectionClicked.emit(4)                             # 狀態：Open 在 Closed 前面
+    assert _names(tracking) == ["Case 3", "Case 1", "case 2", "Case 10"]
+    header.sectionClicked.emit(1)                             # 機台：同一台裡面最近改過的在前
+    assert _names(tracking) == ["Case 1", "case 2", "Case 10", "Case 3"]
+    header.sectionClicked.emit(11)                            # Issue：都沒有連結
+    assert _names(tracking) == ["Case 1", "case 2", "Case 10", "Case 3"]

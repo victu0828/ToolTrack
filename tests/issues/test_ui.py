@@ -242,7 +242,7 @@ def test_issue_list_starts_in_last_changed_order(tab, three):
     tracking = tab.tracking
     assert _descriptions(tracking) == ["A", "B", "C"]         # A 最近換過狀態，排最前面
     assert tracking.sort_label.text() == "排序：最後更動時間"
-    assert [tracking.headers[index] for index, _key in tracking.time_columns] == ["開立時間", "最後紀錄"]
+    assert sorted(tracking.sorter.name_at) == list(range(len(tracking.headers)))        # 每一欄都可以點
 
 
 def test_issue_headers_cycle_through_the_three_modes(tab, three, cfg):
@@ -255,8 +255,45 @@ def test_issue_headers_cycle_through_the_three_modes(tab, three, cfg):
     assert _descriptions(tracking) == ["A", "B", "C"] and cfg.sort_orders == {}
     header.sectionClicked.emit(10)                            # 最後紀錄
     assert _descriptions(tracking) == ["C", "B", "A"] and tracking.sort_label.text() == "排序：最後紀錄 升序"
-    header.sectionClicked.emit(7)                             # 問題描述不是時間欄位
+    header.sectionClicked.emit(7)                             # 問題描述：換一欄，從升序開始
+    assert _descriptions(tracking) == ["A", "B", "C"] and tracking.sort_label.text() == "排序：問題描述 升序"
+    assert tracking.tree.headerItem().text(7) == "問題描述 ▲" and tracking.tree.headerItem().text(10) == "最後紀錄"
+
+
+def test_issue_columns_sort_by_what_they_mean(tab, three, Session):
+    tracking, header = tab.tracking, tab.tracking.tree.header()
+    header.sectionClicked.emit(1)                             # 機台：T01 的兩筆在一起，最近改過的 A 在前
+    assert _descriptions(tracking) == ["A", "C", "B"]
+    header.sectionClicked.emit(1)
+    assert _descriptions(tracking) == ["B", "A", "C"]         # 降序：T02 在前，T01 裡面仍是最近改過的在前
+    header.sectionClicked.emit(2)                             # 狀態：照流程 Open → In Progress，不是照字母
+    assert _descriptions(tracking) == ["B", "C", "A"] and tracking.sort_label.text() == "排序：狀態 升序"
+    header.sectionClicked.emit(2)
+    assert _descriptions(tracking) == ["A", "B", "C"]
+    header.sectionClicked.emit(0)                             # 編號
+    assert _descriptions(tracking) == ["A", "B", "C"]
+    header.sectionClicked.emit(0)
     assert _descriptions(tracking) == ["C", "B", "A"]
+
+    with session_scope(Session) as s:                         # 下一步：有填的在前，沒填的排最後
+        service.update_issue(s, three["b"], tool_id="T02", description="B", next_action="step 10")
+        service.update_issue(s, three["c"], tool_id="T01", description="C", next_action="Step 2")
+    tracking.refresh()
+    header.sectionClicked.emit(8)
+    assert _descriptions(tracking) == ["C", "B", "A"]         # Step 2 在 step 10 前面；A 沒填排最後
+    header.sectionClicked.emit(8)
+    assert _descriptions(tracking) == ["B", "C", "A"]
+
+
+def test_ids_sort_as_numbers(tab, Session):
+    with session_scope(Session) as s:
+        for n in range(11):
+            service.create_issue(s, tool_id="T01", description=f"issue {n + 1}")
+    qh.select_combo(tab.tracking.group_combo, "")
+    tab.tracking.tree.header().sectionClicked.emit(0)
+    tree = tab.tracking.tree
+    numbers = [tree.topLevelItem(i).text(0) for i in range(tree.topLevelItemCount())]
+    assert numbers == [f"#{n}" for n in range(1, 12)]         # #2 在 #10 前面
 
 
 def test_sorting_applies_inside_each_group_and_keeps_the_selection(tab, three):

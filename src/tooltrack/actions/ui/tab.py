@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 
 from ...core import qt_helpers as qh
 from ...core import services as core
-from ...core import timeutil
+from ...core import sorting, timeutil
 from ...core.config import AppConfig
 from ...core.db import session_scope
 from ...core.i18n import tr
@@ -120,13 +120,17 @@ class ActionsTab(QWidget):
                                                      *[1.3] * len(self.fields), 1.7, 1.7],
                        store=self.cfg.column_widths, key=key)
         self.table.horizontalHeaderItem(0).setToolTip(tr("點這一欄的方格就可以標記完成或取消完成"))
-        # 點時間欄位的標題切換排序：最後更動時間 → 升序 → 降序。自訂欄位增減時排法照舊
-        last = len(self._headers()) - 1
-        self.sorter = qh.TimeSort(
+        # 點任何一欄的標題切換排序：最後更動時間 → 升序 → 降序。自訂欄位增減時排法照舊
+        by, text = sorting.by, sorting.text
+        custom = [sorting.named(f"field:{field_id}",
+                                lambda row, field_id=field_id: sorting.natural(row["values"].get(field_id)))
+                  for field_id, _name in self.fields]
+        self.sorter = qh.HeaderSort(
             self.table.horizontalHeader(),
-            [(6, "due_date", lambda row: row["due_date"]), (last - 1, "created_at", lambda row: row["created_at"]),
-             (last, "done_at", lambda row: row["done_at"])],
-            lambda row: row["updated_at"], self.refresh, self.cfg.sort_orders, "actions.list")
+            sorting.columns([sorting.named("done", lambda row: int(row["done"])),      # 升序：未完成的在前
+                             by("id"), text("tool_id"), text("category"), text("content"), text("owner"),
+                             by("due_date"), *custom, by("created_at"), by("done_at")]),
+            by("updated_at"), self.refresh, self.cfg.sort_orders, "actions.list")
         if old is None:
             self._table_layout.addWidget(self.table)
         else:

@@ -464,8 +464,64 @@ def test_three_sort_modes_on_due_created_and_done(tab, three, cfg, lookups):
     assert _contents(tab) == ["b", "c", "a"] and tab.sort_label.text() == "排序：最後更動時間"
     _click(tab, 8)                                            # 建立時間（前面多了一個自訂欄位 Lot）
     assert _contents(tab) == ["a", "c", "b"] and cfg.sort_orders == {"actions.list": ["created_at", "asc"]}
-    _click(tab, 7)                                            # 自訂欄位不是時間欄位
-    assert _contents(tab) == ["a", "c", "b"]
+    _click(tab, 7)                                            # 自訂欄位 Lot：都沒填，全部依最後更動時間
+    assert _contents(tab) == ["b", "c", "a"] and tab.sort_label.text() == "排序：Lot 升序"
+    assert cfg.sort_orders == {"actions.list": [f"field:{lookups['lot']}", "asc"]}
+    assert sorted(tab.sorter.name_at) == list(range(tab.table.columnCount()))           # 每一欄都可以點
+
+
+def test_other_action_columns_sort_by_what_they_mean(tab, Session, lookups):
+    with session_scope(Session) as s:
+        ids = [service.create_action(s, content=text, tool_id=tool, owner=owner, category_id=category,
+                                     values={lookups["lot"]: lot}, now=now).id
+               for text, tool, owner, category, lot, now in (
+                   ("x", "T02", "bob", lookups["daily"], "L10", "2026-12-10T00:00:00Z"),
+                   ("y", "PRB-03", "Amy", lookups["meeting"], "L9", "2026-12-11T00:00:00Z"),
+                   ("z", "T01", "", None, "", "2026-12-12T00:00:00Z"))]
+    qh.select_combo(tab.view_combo, service.VIEW_ALL)
+    assert _contents(tab) == ["z", "y", "x"]
+    _click(tab, 2)                                            # 機台
+    assert _contents(tab) == ["y", "z", "x"]
+    _click(tab, 5)                                            # 負責人：不分大小寫，沒填的排最後
+    assert _contents(tab) == ["y", "x", "z"]
+    _click(tab, 5)
+    assert _contents(tab) == ["x", "y", "z"]
+    _click(tab, 7)                                            # 自訂欄位 Lot：L9 在 L10 前面
+    assert _contents(tab) == ["y", "x", "z"] and tab.sort_label.text() == "排序：Lot 升序"
+    _click(tab, 3)                                            # 分類
+    assert _contents(tab) == ["x", "y", "z"]
+    _click(tab, 4)                                            # 內容
+    _click(tab, 4)
+    assert _contents(tab) == ["z", "y", "x"]
+    _click(tab, 1)                                            # 編號
+    assert _contents(tab) == ["x", "y", "z"]
+
+    with session_scope(Session) as s:
+        service.set_done(s, ids[1], True, now="2026-12-13T00:00:00Z")
+    tab.refresh()
+    _click(tab, 0)                                            # 完成：升序是未完成的在前
+    assert _contents(tab) == ["z", "x", "y"] and tab.sort_label.text() == "排序：完成 升序"
+    assert {row["content"]: row["done"] for row in _stored(Session)} == {"x": False, "y": True, "z": False}
+    _click(tab, 0)                                            # 點標題只排序，不會動到完成狀態
+    assert _contents(tab) == ["y", "z", "x"]
+    assert {row["content"]: row["done"] for row in _stored(Session)} == {"x": False, "y": True, "z": False}
+
+
+def test_sorting_by_a_custom_field_survives_field_changes(tab, three, Session, cfg, lookups):
+    with session_scope(Session) as s:
+        service.update_action(s, three[0], content="a", values={lookups["lot"]: "L2"}, now="2026-12-13T00:00:00Z")
+        service.update_action(s, three[2], content="c", values={lookups["lot"]: "L1"}, now="2026-12-14T00:00:00Z")
+    tab.refresh()
+    _click(tab, 7)
+    assert _contents(tab) == ["c", "a", "b"]
+    with session_scope(Session) as s:
+        service.save_field(s, None, "優先度", 5)              # 新欄位排在 Lot 前面，Lot 往後移一欄
+    tab.refresh()
+    assert _headers(tab)[7:9] == ["優先度", "Lot ▲"] and _contents(tab) == ["c", "a", "b"]
+    with session_scope(Session) as s:
+        service.save_field(s, lookups["lot"], "Lot", 10, is_active=False)
+    tab.refresh()                                             # 排序用的欄位被停用：回到最後更動時間
+    assert tab.sort_label.text() == "排序：最後更動時間" and _contents(tab) == ["c", "a", "b"]
 
 
 def test_done_time_sorting(tab, three, Session):

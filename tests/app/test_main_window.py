@@ -486,21 +486,46 @@ def test_actions_tab_picks_up_settings_changes(window, Session):
 
 # ---------------------------------------------------------------- 每張清單都能點時間欄位排序
 
-def test_every_list_sorts_by_its_time_columns(window, cfg):
-    """五個分頁的清單，可以點來排序的正是那些時間相關的欄位。"""
-    expected = {
-        0: ["開立時間", "最後紀錄"],
-        2: ["開立時間", "最後紀錄"],
-        3: ["預定日期", "開立時間", "最後紀錄"],
-    }
-    for index, names in expected.items():
+def test_every_column_of_every_list_can_be_sorted(window, cfg, Session):
+    """五個分頁的清單，標題列的每一欄都可以點，三下回到最後更動時間，而且不會出錯。"""
+    from tooltrack.actions import service as actions
+    from tooltrack.events import service as events
+    from tooltrack.issues import service as issues
+    from tooltrack.sat import service as sat
+
+    with session_scope(Session) as s:                            # 每張清單放兩筆，欄位有填有沒填
+        for n in (1, 2):
+            issues.create_issue(s, tool_id="T01", description=f"issue {n}")
+            runs.create_run(s, wafer_id=f"W{n}", tool_id="T01", start_time=f"2026-12-0{n}T01:00:00Z",
+                            end_time="2026-12-09T01:00:00Z" if n == 1 else None)
+            sat.create_test(s, tool_id="T01", category_id=1, title=f"case {n}")
+            events.create_event(s, type_id=1, title=f"event {n}", target_date="2026-12-20" if n == 1 else None)
+            actions.create_action(s, content=f"todo {n}", owner="Amy" if n == 1 else "")
+        actions.save_field(s, None, "Lot")
+
+    lists = []
+    for index in (0, 2, 3):
         tracking = window.tabs.widget(index).tracking
-        assert [tracking.headers[column] for column in sorted(tracking.sorter.name_at)] == names
-        assert tracking.sort_label.text() == "排序：最後更動時間"
-        tracking.tree.header().sectionClicked.emit(sorted(tracking.sorter.name_at)[0])
-        assert tracking.sort_label.text() == f"排序：{names[0]} 升序"
-    runs, actions = window.runs_tab, window.actions_tab
-    for tab, names in ((runs, ["日期", "開始", "結束", "跑貨時間", "重測時間合計"]),
-                       (actions, ["期限", "建立時間", "完成時間"])):
-        assert [tab.table.horizontalHeaderItem(c).text() for c in sorted(tab.sorter.name_at)] == names
-    assert set(cfg.sort_orders) == {"issues.list", "sat.list", "events.list"}       # 各清單各自記住
+        tracking.refresh()
+        qh.select_combo(tracking.group_combo, "")
+        lists.append((tracking.key, tracking.tree.header(), tracking.sorter, len(tracking.headers),
+                      lambda t=tracking: t.tree.topLevelItemCount(), tracking.sort_label))
+    for key, tab in (("runs", window.runs_tab), ("actions", window.actions_tab)):
+        tab.refresh()
+        lists.append((key, tab.table.horizontalHeader(), tab.sorter, tab.table.columnCount(),
+                      lambda t=tab: t.table.rowCount(), tab.sort_label))
+
+    for key, _header, sorter, count, rows, label in lists:
+        header = sorter.header                                   # Actions 的表格會跟著自訂欄位換新
+        assert sorted(sorter.name_at) == list(range(count)), key
+        assert len(set(sorter.name_at.values())) == count, key   # 每一欄有自己的名稱，記住排法時不會混淆
+        for column in range(count):
+            title = sorter.titles[column]
+            header.sectionClicked.emit(column)
+            assert label.text() == f"排序：{title} 升序" and rows() == 2, (key, title)
+            header.sectionClicked.emit(column)
+            assert label.text() == f"排序：{title} 降序" and rows() == 2, (key, title)
+            header.sectionClicked.emit(column)
+            assert label.text() == "排序：最後更動時間" and rows() == 2, (key, title)
+        header.sectionClicked.emit(0)
+    assert set(cfg.sort_orders) == {"issues.list", "sat.list", "events.list", "runs.list", "actions.list"}

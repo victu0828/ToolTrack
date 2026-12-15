@@ -187,8 +187,7 @@ def test_clicking_a_time_header_goes_ascending_descending_and_back(tab, three_ru
 
 
 def test_every_time_related_column_can_be_sorted(tab, three_runs):
-    headers = [tab.table.horizontalHeaderItem(c).text() for c in range(tab.table.columnCount())]
-    assert [headers[c] for c in sorted(tab.sorter.name_at)] == ["日期", "開始", "結束", "跑貨時間", "重測時間合計"]
+    assert sorted(tab.sorter.name_at) == list(range(tab.table.columnCount()))           # 每一欄都可以點
     _click(tab, 5)                                            # 「結束」：還沒結束的排最後
     assert _wafers(tab) == ["W-A", "W-B", "W-C"]
     _click(tab, 5)
@@ -201,8 +200,42 @@ def test_every_time_related_column_can_be_sorted(tab, three_runs):
     assert _wafers(tab)[0] == "W-A"
     _click(tab, 3)                                            # 「日期」
     assert _wafers(tab) == ["W-A", "W-B", "W-C"]
-    _click(tab, 1)                                            # Wafer ID 不是時間欄位：沒有反應
-    assert _wafers(tab) == ["W-A", "W-B", "W-C"] and tab.sort_label.text() == "排序：日期 升序"
+    assert tab.sort_label.text() == "排序：日期 升序"
+
+
+def test_other_run_columns_sort_by_what_they_mean(tab, three_runs, Session):
+    _click(tab, 1)                                            # Wafer ID
+    assert _wafers(tab) == ["W-A", "W-B", "W-C"] and tab.sort_label.text() == "排序：Wafer ID 升序"
+    _click(tab, 1)
+    assert _wafers(tab) == ["W-C", "W-B", "W-A"]
+    _click(tab, 2)                                            # 機台：同一台裡面，最近改過的在前
+    assert _wafers(tab) == ["W-A", "W-B", "W-C"]
+    _click(tab, 2)
+    assert _wafers(tab) == ["W-C", "W-A", "W-B"]
+    _click(tab, 8)                                            # 重測次數：0 次也是有值的，排在 1 次前面
+    assert _wafers(tab) == ["W-C", "W-B", "W-A"]
+    _click(tab, 8)
+    assert _wafers(tab) == ["W-A", "W-C", "W-B"]
+    _click(tab, 0)                                            # 編號
+    assert _wafers(tab) == ["W-A", "W-B", "W-C"]
+    _click(tab, 10)                                           # Issue：都沒有連結，全部當成沒有值，依最後更動時間
+    assert _wafers(tab) == ["W-A", "W-C", "W-B"]
+
+    with session_scope(Session) as s:
+        rows = {row["wafer_id"]: row for row in service.run_rows(s)}
+        for wafer, die, note in (("W-A", 12, ""), ("W-B", 3, "recheck 10"), ("W-C", 3, "Recheck 2")):
+            row = rows[wafer]
+            service.update_run(s, row["id"], wafer_id=wafer, tool_id=row["tool_id"], start_time=row["start_time"],
+                               end_time=row["end_time"], fail_die=die, note=note,
+                               now={"W-A": "2026-12-11T00:00:00Z", "W-B": "2026-12-12T00:00:00Z",
+                                    "W-C": "2026-12-13T00:00:00Z"}[wafer])
+    tab.refresh()
+    _click(tab, 7)                                            # Fail die 當數字比：3 在 12 前面，同樣是 3 的看誰最近改過
+    assert _wafers(tab) == ["W-C", "W-B", "W-A"]
+    _click(tab, 7)
+    assert _wafers(tab) == ["W-A", "W-C", "W-B"]
+    _click(tab, 11)                                           # 備註：不分大小寫、數字當數字，沒寫的排最後
+    assert _wafers(tab) == ["W-C", "W-B", "W-A"]
 
 
 def test_selection_and_retests_follow_the_run_after_sorting(tab, three_runs):

@@ -289,3 +289,36 @@ def test_stats_page(tab, cfg, Session, seeded, tmp_path, monkeypatch):
     text = target.read_text(encoding="utf-8-sig")
     assert "編號,類型,標題,狀態,階段,預定日期,相關對象,機台,開立時間" in text
     assert "1,量產準備,等 wafer,Pending,," in text
+
+
+# ---------------------------------------------------------------- 點欄位的標題排序
+
+def _titles(tracking):
+    tree = tracking.tree
+    return [tree.topLevelItem(i).text(2) for i in range(tree.topLevelItemCount())]
+
+
+def test_event_columns_sort_by_what_they_mean(tab, Session, stages):
+    order = list(stages.values())                             # Move-in 的階段，照設定頁的順序
+    with session_scope(Session) as s:
+        for title, stage, target, now in (("late stage", order[2], "2026-12-20", "2026-12-01T00:00:00Z"),
+                                          ("early stage", order[0], None, "2026-12-02T00:00:00Z"),
+                                          ("no stage", None, "2026-12-10", "2026-12-03T00:00:00Z")):
+            service.create_event(s, type_id=MOVE_IN, title=title, stage_id=stage, target_date=target,
+                                 opened_at="2026-11-30T00:00:00Z", now=now)
+    tracking, header = tab.tracking, tab.tracking.tree.header()
+    qh.select_combo(tracking.group_combo, "")
+    assert _titles(tracking) == ["no stage", "early stage", "late stage"]         # 預設：最近改過的在前
+    assert sorted(tracking.sorter.name_at) == list(range(len(tracking.headers)))
+
+    header.sectionClicked.emit(4)                             # 階段：照設定頁的順序，不是照名稱；沒有階段的排最後
+    assert _titles(tracking) == ["early stage", "late stage", "no stage"]
+    assert tracking.sort_label.text() == "排序：階段 升序"
+    header.sectionClicked.emit(4)
+    assert _titles(tracking) == ["late stage", "early stage", "no stage"]
+    header.sectionClicked.emit(2)                             # 標題
+    assert _titles(tracking) == ["early stage", "late stage", "no stage"]
+    header.sectionClicked.emit(5)                             # 預定日期：沒有日期的排最後
+    assert _titles(tracking) == ["no stage", "late stage", "early stage"]
+    header.sectionClicked.emit(1)                             # 類型都一樣：依最後更動時間
+    assert _titles(tracking) == ["no stage", "early stage", "late stage"]

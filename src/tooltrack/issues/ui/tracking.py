@@ -5,8 +5,10 @@ from __future__ import annotations
 from typing import Optional
 
 from ...core import qt_helpers as qh
+from ...core import sorting
 from ...core.db import session_scope
 from ...core.i18n import tr
+from ...core.statuses import STATUSES
 from ...core.workflow_views import TrackingViewBase
 from .. import service
 from .detail import IssueDetail
@@ -16,12 +18,17 @@ from .dialogs import IssueDialog
 class TrackingView(TrackingViewBase):
     key = "issues"
     weights = [1.5, 1.5, 1.7, 2.2, 1.3, 1.2, 2, 3.4, 1.9, 1.9, 1.9]
-    time_columns = [(9, "created_at"), (10, "last_changed_at")]
     export_name = "issues.xlsx"
 
     def column_headers(self) -> list[str]:
         return [tr("編號"), tr("機台"), tr("狀態"), tr("Pending 原因"), tr("對象"), tr("子模組"),
                 tr("分類"), tr("問題描述"), tr("下一步"), tr("開立時間"), tr("最後紀錄")]
+
+    def sort_getters(self) -> list:
+        by, text = sorting.by, sorting.text
+        return [by("id"), text("tool_id"), sorting.ranked("status", STATUSES), text("pending_reason"),
+                text("party"), text("submodule"), text("category"), text("description"), text("next_action"),
+                by("created_at"), by("last_changed_at")]
 
     def group_choices(self) -> list[tuple]:
         return [("tool_id", tr("依機台")), ("status", tr("依狀態")), ("pending_reason", tr("依 Pending 原因"))]

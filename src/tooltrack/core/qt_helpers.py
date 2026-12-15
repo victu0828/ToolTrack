@@ -246,12 +246,13 @@ def plain_header(text: object) -> str:
     return text
 
 
-class TimeSort:
-    """讓清單可以點時間相關欄位的標題來排序，三種排法輪流切換：
+class HeaderSort:
+    """讓清單可以點欄位的標題來排序，三種排法輪流切換：
 
     最後更動時間（預設，最近改過的在最前面）→ 升序 → 降序 → 回到最後更動時間。
 
     columns：[(欄位在畫面上的位置, 名稱, 取值函式)]，只有這些欄的標題可以點。
+    取值函式回傳用來比大小的值，見 core/sorting.py 的 by / text / ranked。
     updated：取「最後更動時間」的函式。on_change：排法改變後要做的事（重新整理清單）。
     store / key：把排法記在設定檔的 sort_orders[key]，下次開啟沿用。
     資料的順序由 apply() 決定，表格本身不排序，所以列與資料的對應不會亂掉。
