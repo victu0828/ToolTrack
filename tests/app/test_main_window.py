@@ -482,3 +482,25 @@ def test_actions_tab_picks_up_settings_changes(window, Session):
     assert tab.quick_category.count() == 2
     tab.quick_tool.setEditText("7")
     assert tab.quick_tool.value() == "PRB-07"
+
+
+# ---------------------------------------------------------------- 每張清單都能點時間欄位排序
+
+def test_every_list_sorts_by_its_time_columns(window, cfg):
+    """五個分頁的清單，可以點來排序的正是那些時間相關的欄位。"""
+    expected = {
+        0: ["開立時間", "最後紀錄"],
+        2: ["開立時間", "最後紀錄"],
+        3: ["預定日期", "開立時間", "最後紀錄"],
+    }
+    for index, names in expected.items():
+        tracking = window.tabs.widget(index).tracking
+        assert [tracking.headers[column] for column in sorted(tracking.sorter.name_at)] == names
+        assert tracking.sort_label.text() == "排序：最後更動時間"
+        tracking.tree.header().sectionClicked.emit(sorted(tracking.sorter.name_at)[0])
+        assert tracking.sort_label.text() == f"排序：{names[0]} 升序"
+    runs, actions = window.runs_tab, window.actions_tab
+    for tab, names in ((runs, ["日期", "開始", "結束", "跑貨時間", "重測時間合計"]),
+                       (actions, ["期限", "建立時間", "完成時間"])):
+        assert [tab.table.horizontalHeaderItem(c).text() for c in sorted(tab.sorter.name_at)] == names
+    assert set(cfg.sort_orders) == {"issues.list", "sat.list", "events.list"}       # 各清單各自記住

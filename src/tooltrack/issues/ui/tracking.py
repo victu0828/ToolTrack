@@ -16,6 +16,7 @@ from .dialogs import IssueDialog
 class TrackingView(TrackingViewBase):
     key = "issues"
     weights = [1.5, 1.5, 1.7, 2.2, 1.3, 1.2, 2, 3.4, 1.9, 1.9, 1.9]
+    time_columns = [(9, "created_at"), (10, "last_changed_at")]
     export_name = "issues.xlsx"
 
     def column_headers(self) -> list[str]:

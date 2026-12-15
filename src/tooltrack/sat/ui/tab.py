@@ -67,6 +67,7 @@ class TestTracking(TrackingViewBase):
     __test__ = False
     key = "sat"
     weights = [1.4, 1.4, 1.7, 2.6, 1.6, 1.1, 1.9, 1.3, 3, 1.7, 1.7, 1]
+    time_columns = [(9, "created_at"), (10, "last_changed_at")]
     export_name = "tests.xlsx"
     default_group = {"open": "category", "pending": "pending_reason", "stale": "", "all": ""}
 

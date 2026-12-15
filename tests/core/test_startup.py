@@ -17,8 +17,8 @@ def _revision(db_path):
 
 
 def test_revisions_are_sequential_numbers():
-    assert startup.known_revisions() == ["0001", "0002", "0003", "0004", "0005", "0006", "0007"]
-    assert startup.head_revision() == "0007"
+    assert startup.known_revisions() == ["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008"]
+    assert startup.head_revision() == "0008"
 
 
 def test_new_database_is_created_without_backup(db_path, backup_dir):
@@ -49,8 +49,8 @@ def test_older_database_is_backed_up_then_migrated(db_path, backup_dir):
     result = prepare_database(db_path, backup_dir)
 
     assert result.action == "migrated"
-    assert (result.from_revision, result.to_revision) == ("0001", "0007")
-    assert _revision(db_path) == "0007"
+    assert (result.from_revision, result.to_revision) == ("0001", "0008")
+    assert _revision(db_path) == "0008"
     # 備份是升級前的樣子
     assert result.backup_path.exists() and "pre-migration-0001" in result.backup_path.name
     assert _revision(result.backup_path) == "0001"
@@ -217,7 +217,7 @@ def test_adding_the_events_module_keeps_existing_data(db_path, backup_dir):
 
     result = prepare_database(db_path, backup_dir)
 
-    assert (result.action, result.from_revision, result.to_revision) == ("migrated", "0005", "0007")
+    assert (result.action, result.from_revision, result.to_revision) == ("migrated", "0005", "0008")
     assert "pre-migration-0005" in result.backup_path.name
     with closing(sqlite3.connect(db_path)) as conn:
         assert conn.execute("select description from issues").fetchall() == [("keep me",)]
@@ -247,7 +247,7 @@ def test_adding_the_actions_module_keeps_existing_data(db_path, backup_dir):
 
     result = prepare_database(db_path, backup_dir)
 
-    assert (result.action, result.from_revision, result.to_revision) == ("migrated", "0006", "0007")
+    assert (result.action, result.from_revision, result.to_revision) == ("migrated", "0006", "0008")
     assert "pre-migration-0006" in result.backup_path.name
     with closing(sqlite3.connect(db_path)) as conn:
         assert conn.execute("select description from issues").fetchall() == [("keep me",)]
@@ -260,3 +260,31 @@ def test_adding_the_actions_module_keeps_existing_data(db_path, backup_dir):
         types = {row[2].upper() for table in ("actions", "action_categories", "action_fields", "action_values")
                  for row in conn.execute(f"pragma table_info({table})")}
         assert types <= {"INTEGER", "TEXT"}                                             # 只用標準型別
+
+
+# ---------------------------------------------------------------- 0.5.2 → 0.5.3：跑貨紀錄記下最後更動時間
+
+def test_runs_get_a_last_changed_time_from_existing_data(db_path, backup_dir):
+    """從 0.5.2 的資料庫（0007）升級：runs 多一欄 updated_at，舊資料用結束時間（沒結束用開始時間）補上。"""
+    db_path.parent.mkdir(parents=True)
+    engine = make_engine(db_path)
+    startup.upgrade(engine, "0007")
+    with engine.begin() as conn:
+        conn.execute(text("insert into tools (tool_id) values ('T01')"))
+        conn.execute(text("insert into runs (id, wafer_id, tool_id, run_date, start_time, end_time, fail_die) values "
+                          "(1, 'W1', 'T01', '2026-12-07', '2026-12-07T01:00:00Z', '2026-12-07T03:00:00Z', 2), "
+                          "(2, 'W2', 'T01', '2026-12-08', '2026-12-08T01:00:00Z', NULL, 0)"))
+        conn.execute(text("insert into actions (id, content, done, created_at, updated_at) "
+                          "values (1, 'keep me', 0, '2026-12-07T05:00:00Z', '2026-12-07T05:00:00Z')"))
+    engine.dispose()
+
+    result = prepare_database(db_path, backup_dir)
+
+    assert (result.action, result.from_revision, result.to_revision) == ("migrated", "0007", "0008")
+    assert "pre-migration-0007" in result.backup_path.name
+    with closing(sqlite3.connect(db_path)) as conn:
+        assert conn.execute("select id, wafer_id, fail_die, updated_at from runs order by id").fetchall() == [
+            (1, "W1", 2, "2026-12-07T03:00:00Z"), (2, "W2", 0, "2026-12-08T01:00:00Z")]
+        assert conn.execute("select content from actions").fetchall() == [("keep me",)]
+        column = [row for row in conn.execute("pragma table_info(runs)") if row[1] == "updated_at"][0]
+        assert column[2].upper() == "TEXT"                                              # 只用標準型別

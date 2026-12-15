@@ -315,7 +315,7 @@ def _row(event: Event, look: dict, today: str) -> dict:
         "target_date": event.target_date or "", "overdue": overdue,
         "days_overdue": _days_between(event.target_date, today) if overdue else 0,
         "next_action": event.next_action or "",
-        "created_at": event.created_at, "closed_at": event.closed_at,
+        "created_at": event.created_at, "closed_at": event.closed_at, "updated_at": event.updated_at,
     }
 
 

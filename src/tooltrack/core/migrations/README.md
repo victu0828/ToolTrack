@@ -20,3 +20,5 @@
 | 0004_sat.py | SAT 模組（0.1 版的表格）：sat_sessions、sat_items。0.2.0 起不再使用，保留到下一個 MAJOR 版本 |
 | 0006_events.py | 事件模組：event_types、event_stages、events、event_log（含預設類型與 Move-in 的預設階段） |
 | 0005_sat_tests.py | SAT 改版：sat_categories、sat_templates、sat_tests、sat_test_log，並把舊項目複製成測試紀錄 |
+| 0007_actions.py | Actions 模組：action_categories、action_fields、actions、action_values |
+| 0008_runs_updated_at.py | runs 多一欄 updated_at（最後更動時間），舊資料以結束或開始時間補上 |

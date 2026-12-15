@@ -238,6 +238,12 @@ Notes:
   - Once you drag a column edge, that table behaves like Excel: only the dragged column changes, the others stay fixed, a horizontal scroll bar appears when the table is wider than the window, and resizing the window no longer adjusts it.
   - Adjusted widths are remembered and restored next time.
   - To go back to automatic widths, right-click the table header and choose **Reset to automatic column widths**.
+- Sorting: in the Issues, Runs, SAT, Events and Actions lists, click the header of a time-related column to step through three orders:
+  1. **Last changed** (the default): the most recently changed record first.
+  2. **Ascending** by the clicked column, earliest first.
+  3. **Descending** by the clicked column, latest first.
+
+  A third click goes back to last changed. The sortable columns are Opened and Last record (Issues, SAT), plus Target date (Events); Date, Start, End, Run time and Retest time (total) (Runs); Due date, Created and Done at (Actions). Records with no value in the column (not finished, no due date) always come last. An arrow in the header shows the direction, the current order is shown above the list, and each list remembers its own order for next time. When a list is grouped, the order applies inside each group.
 - Every list has **Export** to Excel (.xlsx) or CSV, which saves what is currently shown after filtering. Default file names include the ISO week and date (for example `issues_2026-W50_2026-12-11.xlsx`). Excel files are formatted: frozen header row, borders, column widths fitted to the content and filters enabled.
 - All times are stored in UTC and shown in the time zone set in Settings (Asia/Taipei by default; Asia/Tokyo and others are available).
 

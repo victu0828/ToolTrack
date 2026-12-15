@@ -567,4 +567,9 @@ EN: dict[str, str] = {
         "Add your own fields to the Actions tab, such as Lot, Priority or Meeting. Each field adds a column of "
         "free text to the list, ordered by Sort order. An inactive field is hidden from the list; "
         "what was already entered is kept.",
+    # ---- 0.5.3：點時間欄位的標題排序
+    "點一下切換排序：最後更動時間 → 升序 → 降序": "Click to change the order: last changed → ascending → descending",
+    "排序：最後更動時間": "Order: last changed",
+    "排序：{column} 升序": "Order: {column}, ascending",
+    "排序：{column} 降序": "Order: {column}, descending",
 }

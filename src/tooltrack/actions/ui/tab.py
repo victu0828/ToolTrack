@@ -66,6 +66,8 @@ class ActionsTab(QWidget):
             filters.addWidget(widget)
         filters.addWidget(self.keyword, 1)
         filters.addWidget(self.count_label)
+        self.sort_label = QLabel()
+        filters.addWidget(self.sort_label)
 
         self.new_button = QPushButton(tr("新增 Action…"))
         self.batch_button = QPushButton(tr("貼上多行新增…"))
@@ -118,6 +120,13 @@ class ActionsTab(QWidget):
                                                      *[1.3] * len(self.fields), 1.7, 1.7],
                        store=self.cfg.column_widths, key=key)
         self.table.horizontalHeaderItem(0).setToolTip(tr("點這一欄的方格就可以標記完成或取消完成"))
+        # 點時間欄位的標題切換排序：最後更動時間 → 升序 → 降序。自訂欄位增減時排法照舊
+        last = len(self._headers()) - 1
+        self.sorter = qh.TimeSort(
+            self.table.horizontalHeader(),
+            [(6, "due_date", lambda row: row["due_date"]), (last - 1, "created_at", lambda row: row["created_at"]),
+             (last, "done_at", lambda row: row["done_at"])],
+            lambda row: row["updated_at"], self.refresh, self.cfg.sort_orders, "actions.list")
         if old is None:
             self._table_layout.addWidget(self.table)
         else:
@@ -155,6 +164,7 @@ class ActionsTab(QWidget):
                                             keyword=self.keyword.text(), tz=self.cfg.timezone)
             totals = service.counts(s, tz=self.cfg.timezone)
         self._build_table()
+        self.rows = self.sorter.apply(self.rows)
         blocked = self.table.blockSignals(True)
         qh.fill_table(self.table, [self._texts(row) for row in self.rows], ids=[row["id"] for row in self.rows])
         due_column = 6
@@ -174,6 +184,7 @@ class ActionsTab(QWidget):
         self.table.blockSignals(blocked)
         self.count_label.setText(tr("顯示 {n} 筆　未完成 {open}　已過期限 {overdue}").format(
             n=len(self.rows), open=totals["open"], overdue=totals["overdue"]))
+        self.sort_label.setText(self.sorter.describe())
         self._update_buttons()
 
     def _row(self, action_id) -> Optional[dict]:  # noqa: ANN001

@@ -113,3 +113,38 @@ def test_filters(session, seeded):
     assert [r["wafer_id"] for r in service.run_rows(session, tool_id="T02")] == ["LOT2-01", "LOT1-02"]
     assert [r["wafer_id"] for r in service.run_rows(session, date_from="2026-12-06", date_to="2026-12-06")] == ["LOT1-02"]
     assert [r["wafer_id"] for r in service.run_rows(session, keyword="lot1")] == ["LOT1-02", "LOT1-01"]
+
+
+# ---------------------------------------------------------------- 最後更動時間
+
+def test_runs_remember_when_they_were_last_changed(session, seeded):
+    run = service.create_run(session, wafer_id="W-1", tool_id="T01", start_time=START, end_time=END,
+                             now="2026-12-07T04:00:00Z")
+    assert run.updated_at == "2026-12-07T04:00:00Z"
+    service.update_run(session, run.id, wafer_id="W-1", tool_id="T01", start_time=START, end_time=END,
+                       fail_die=3, now="2026-12-08T00:00:00Z")
+    assert run.updated_at == "2026-12-08T00:00:00Z"
+    service.link_issue(session, run.id, None, now="2026-12-09T00:00:00Z")
+    assert run.updated_at == "2026-12-09T00:00:00Z"
+    # 重測紀錄的增、改、刪，也算這片跑貨的更動
+    retest = service.add_retest(session, run.id, retest_start="2026-12-07T04:00:00Z", now="2026-12-10T00:00:00Z")
+    assert run.updated_at == "2026-12-10T00:00:00Z"
+    service.update_retest(session, retest.id, retest_start="2026-12-07T05:00:00Z", now="2026-12-11T00:00:00Z")
+    assert run.updated_at == "2026-12-11T00:00:00Z"
+    service.delete_retest(session, retest.id, now="2026-12-12T00:00:00Z")
+    assert run.updated_at == "2026-12-12T00:00:00Z"
+    assert service.run_rows(session)[0]["updated_at"] == "2026-12-12T00:00:00Z"
+
+
+def test_time_is_filled_in_without_being_given(session, seeded):
+    run = service.create_run(session, wafer_id="W-1", tool_id="T01", start_time=START)
+    assert run.updated_at and run.updated_at.endswith("Z")
+
+
+def test_old_runs_without_a_change_time_fall_back_to_end_or_start(session, seeded):
+    finished = service.create_run(session, wafer_id="W-1", tool_id="T01", start_time=START, end_time=END)
+    running = service.create_run(session, wafer_id="W-2", tool_id="T01", start_time=START)
+    finished.updated_at = running.updated_at = None            # 模擬不是由這個版本寫入的資料
+    session.flush()
+    rows = {row["wafer_id"]: row for row in service.run_rows(session)}
+    assert rows["W-1"]["updated_at"] == END and rows["W-2"]["updated_at"] == START

@@ -76,10 +76,11 @@ def _clean_run(session: Session, wafer_id: str, tool_id: Optional[str], start_ti
 
 def create_run(session: Session, *, wafer_id: str, tool_id: str, start_time: str,
                end_time: Optional[str] = None, run_date: Optional[str] = None, fail_die: int = 0,
-               issue_id: Optional[int] = None, note: str = "", tz: str = "Asia/Taipei") -> Run:
+               issue_id: Optional[int] = None, note: str = "", tz: str = "Asia/Taipei",
+               now: Optional[str] = None) -> Run:
     """run_date 留空時，依開始時間在 tz 時區的日期自動帶入。"""
     data = _clean_run(session, wafer_id, tool_id, start_time, end_time, run_date, fail_die, tz)
-    run = Run(**data, issue_id=issue_id, note=(note or "").strip())
+    run = Run(**data, issue_id=issue_id, note=(note or "").strip(), updated_at=now or timeutil.now_iso())
     session.add(run)
     session.flush()
     return run
@@ -94,7 +95,8 @@ def get_run(session: Session, run_id: int) -> Run:
 
 def update_run(session: Session, run_id: int, *, wafer_id: str, tool_id: str, start_time: str,
                end_time: Optional[str] = None, run_date: Optional[str] = None, fail_die: int = 0,
-               issue_id: Optional[int] = None, note: str = "", tz: str = "Asia/Taipei") -> Run:
+               issue_id: Optional[int] = None, note: str = "", tz: str = "Asia/Taipei",
+               now: Optional[str] = None) -> Run:
     run = get_run(session, run_id)
     data = _clean_run(session, wafer_id, tool_id, start_time, end_time, run_date, fail_die, tz)
     first = run.retests[0] if run.retests else None
@@ -104,13 +106,15 @@ def update_run(session: Session, run_id: int, *, wafer_id: str, tool_id: str, st
         setattr(run, key, value)
     run.issue_id = issue_id
     run.note = (note or "").strip()
+    run.updated_at = now or timeutil.now_iso()
     session.flush()
     return run
 
 
-def link_issue(session: Session, run_id: int, issue_id: Optional[int]) -> Run:
+def link_issue(session: Session, run_id: int, issue_id: Optional[int], now: Optional[str] = None) -> Run:
     run = get_run(session, run_id)
     run.issue_id = issue_id
+    run.updated_at = now or timeutil.now_iso()
     session.flush()
     return run
 
@@ -137,10 +141,11 @@ def _clean_retest(run: Run, retest_start: str, retest_end: Optional[str]) -> tup
 
 
 def add_retest(session: Session, run_id: int, *, retest_start: str,
-               retest_end: Optional[str] = None, note: str = "") -> Retest:
+               retest_end: Optional[str] = None, note: str = "", now: Optional[str] = None) -> Retest:
     run = get_run(session, run_id)
     start, end = _clean_retest(run, retest_start, retest_end)
     retest = Retest(run_id=run.id, retest_start=start, retest_end=end, note=(note or "").strip())
+    run.updated_at = now or timeutil.now_iso()        # 重測有變動，也算這片跑貨的更動
     session.add(retest)
     session.flush()
     session.refresh(run, ["retests"])
@@ -148,21 +153,23 @@ def add_retest(session: Session, run_id: int, *, retest_start: str,
 
 
 def update_retest(session: Session, retest_id: int, *, retest_start: str,
-                  retest_end: Optional[str] = None, note: str = "") -> Retest:
+                  retest_end: Optional[str] = None, note: str = "", now: Optional[str] = None) -> Retest:
     retest = session.get(Retest, retest_id)
     if retest is None:
         raise ValidationError(tr("找不到這筆重測紀錄"))
     start, end = _clean_retest(retest.run, retest_start, retest_end)
     retest.retest_start, retest.retest_end, retest.note = start, end, (note or "").strip()
+    retest.run.updated_at = now or timeutil.now_iso()
     session.flush()
     session.refresh(retest.run, ["retests"])
     return retest
 
 
-def delete_retest(session: Session, retest_id: int) -> None:
+def delete_retest(session: Session, retest_id: int, now: Optional[str] = None) -> None:
     retest = session.get(Retest, retest_id)
     if retest is not None:
         run = retest.run
+        run.updated_at = now or timeutil.now_iso()
         session.delete(retest)
         session.flush()
         session.refresh(run, ["retests"])
@@ -194,6 +201,8 @@ def run_rows(session: Session, *, tool_id: Optional[str] = None, date_from: Opti
             "fail_die": run.fail_die, "retest_count": len(run.retests),
             "retest_total_seconds": sum(durations) if durations else None,
             "issue_id": run.issue_id, "note": run.note or "",
+            # 舊資料沒有記更動時間，用結束或開始時間代替
+            "updated_at": run.updated_at or run.end_time or run.start_time,
         })
     return rows
 

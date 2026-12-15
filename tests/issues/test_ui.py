@@ -214,3 +214,66 @@ def test_other_modules_can_open_issues_through_the_tab(tab, auto_dialog):
     auto_dialog.append(lambda dialog: None)           # 內容已預先填好，直接確定
     issue_id = tab.create_issue("T02", "Wafer W-1 跑貨異常")
     assert tab.issue_choices() == [(issue_id, f"#{issue_id} [T02] Wafer W-1 跑貨異常")]
+
+
+# ---------------------------------------------------------------- 點時間欄位的標題排序
+
+@pytest.fixture
+def three(tab, Session):
+    """A 最早開立、最近才換狀態；B 最晚開立；C 介於中間。"""
+    with session_scope(Session) as s:
+        a = service.create_issue(s, tool_id="T01", description="A", opened_at="2026-12-01T01:00:00Z",
+                                 now="2026-12-01T02:00:00Z").id
+        b = service.create_issue(s, tool_id="T02", description="B", opened_at="2026-12-03T01:00:00Z",
+                                 now="2026-12-03T02:00:00Z").id
+        c = service.create_issue(s, tool_id="T01", description="C", opened_at="2026-12-02T01:00:00Z",
+                                 now="2026-12-02T02:00:00Z").id
+        service.change_status(s, a, "In Progress", changed_at="2026-12-04T01:00:00Z", now="2026-12-04T02:00:00Z")
+    qh.select_combo(tab.tracking.group_combo, "")             # 不分組
+    return {"a": a, "b": b, "c": c}
+
+
+def _descriptions(tracking):
+    tree = tracking.tree
+    return [tree.topLevelItem(i).text(7) for i in range(tree.topLevelItemCount())]
+
+
+def test_issue_list_starts_in_last_changed_order(tab, three):
+    tracking = tab.tracking
+    assert _descriptions(tracking) == ["A", "B", "C"]         # A 最近換過狀態，排最前面
+    assert tracking.sort_label.text() == "排序：最後更動時間"
+    assert [tracking.headers[index] for index, _key in tracking.time_columns] == ["開立時間", "最後紀錄"]
+
+
+def test_issue_headers_cycle_through_the_three_modes(tab, three, cfg):
+    tracking, header = tab.tracking, tab.tracking.tree.header()
+    header.sectionClicked.emit(9)                             # 開立時間
+    assert _descriptions(tracking) == ["A", "C", "B"] and tracking.sort_label.text() == "排序：開立時間 升序"
+    header.sectionClicked.emit(9)
+    assert _descriptions(tracking) == ["B", "C", "A"] and cfg.sort_orders == {"issues.list": ["created_at", "desc"]}
+    header.sectionClicked.emit(9)
+    assert _descriptions(tracking) == ["A", "B", "C"] and cfg.sort_orders == {}
+    header.sectionClicked.emit(10)                            # 最後紀錄
+    assert _descriptions(tracking) == ["C", "B", "A"] and tracking.sort_label.text() == "排序：最後紀錄 升序"
+    header.sectionClicked.emit(7)                             # 問題描述不是時間欄位
+    assert _descriptions(tracking) == ["C", "B", "A"]
+
+
+def test_sorting_applies_inside_each_group_and_keeps_the_selection(tab, three):
+    tracking = tab.tracking
+    tracking.select_item(three["c"])
+    qh.select_combo(tracking.group_combo, "tool_id")
+    tracking.tree.header().sectionClicked.emit(9)
+    tracking.tree.header().sectionClicked.emit(9)             # 開立時間 降序
+    groups = {tracking.tree.topLevelItem(i).text(0): [tracking.tree.topLevelItem(i).child(j).text(7)
+              for j in range(tracking.tree.topLevelItem(i).childCount())]
+              for i in range(tracking.tree.topLevelItemCount())}
+    assert groups == {"T01（2）": ["C", "A"], "T02（1）": ["B"]}
+    assert tracking.current_item_id() == three["c"]           # 重新排序後，選取的還是同一筆
+
+
+def test_editing_an_issue_brings_it_to_the_top(tab, three, Session):
+    with session_scope(Session) as s:
+        service.update_issue(s, three["c"], tool_id="T01", description="C", next_action="等料")
+    tab.tracking.refresh()
+    assert _descriptions(tab.tracking) == ["C", "A", "B"]

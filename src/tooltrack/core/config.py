@@ -39,6 +39,7 @@ class AppConfig:
     backup_dir: str = ""         # 空字串 = 資料庫旁邊的 backups
     window_geometry: str = ""
     column_widths: dict = field(default_factory=dict)   # 手動調整過的欄寬：{表格名稱: [寬度…]}
+    sort_orders: dict = field(default_factory=dict)     # 各清單記住的排序：{清單名稱: [欄位, "asc" 或 "desc"]}
     report_options: dict = field(default_factory=dict)  # 日報與週報各自記住的勾選：{"daily": {...}, "weekly": {...}}
     home: Path = field(default_factory=app_home, compare=False)
 

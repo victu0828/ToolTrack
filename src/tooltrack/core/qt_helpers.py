@@ -20,6 +20,7 @@ from ..version import APP_NAME
 from . import timeutil
 from .errors import ValidationError
 from .export import stamped_name, write_table
+from . import sorting
 from .i18n import tr
 from .services import match_tool
 
@@ -233,6 +234,81 @@ def setup_table(table: QTableWidget, headers: Sequence[str], weights: Optional[S
     table.column_scaler = ColumnScaler(table, table.horizontalHeader(), weights, store, key)
 
 
+SORT_MARKS = {sorting.ASC: " ▲", sorting.DESC: " ▼"}
+
+
+def plain_header(text: object) -> str:
+    """欄位標題去掉排序箭頭，匯出或比對欄位名稱時用。"""
+    text = "" if text is None else str(text)
+    for mark in SORT_MARKS.values():
+        if text.endswith(mark):
+            return text[:-len(mark)]
+    return text
+
+
+class TimeSort:
+    """讓清單可以點時間相關欄位的標題來排序，三種排法輪流切換：
+
+    最後更動時間（預設，最近改過的在最前面）→ 升序 → 降序 → 回到最後更動時間。
+
+    columns：[(欄位在畫面上的位置, 名稱, 取值函式)]，只有這些欄的標題可以點。
+    updated：取「最後更動時間」的函式。on_change：排法改變後要做的事（重新整理清單）。
+    store / key：把排法記在設定檔的 sort_orders[key]，下次開啟沿用。
+    資料的順序由 apply() 決定，表格本身不排序，所以列與資料的對應不會亂掉。
+    排序中的欄位，標題後面加上 ▲（升序）或 ▼（降序）。用文字而不用 Qt 內建的箭頭，
+    是因為內建箭頭朝上還是朝下，每個作業系統的外觀不一樣。
+    """
+
+    def __init__(self, header: QHeaderView, columns: Sequence[tuple], updated: Callable[[dict], object],
+                 on_change: Callable[[], None], store: Optional[dict] = None, key: str = ""):
+        self.header, self.updated, self.on_change = header, updated, on_change
+        self.store, self.key = store, key
+        self.index_of = {name: index for index, name, _get in columns}
+        self.name_at = {index: name for index, name, _get in columns}
+        self.getters = {name: get for _index, name, get in columns}
+        self.column, self.mode = sorting.clean_state((store or {}).get(key), list(self.getters))
+        header.setSectionsClickable(True)
+        header.setSortIndicatorShown(False)
+        header.sectionClicked.connect(self.clicked)
+        hint = tr("點一下切換排序：最後更動時間 → 升序 → 降序")
+        model = header.model()
+        self.titles = {index: plain_header(model.headerData(index, Qt.Orientation.Horizontal))
+                       for index in self.name_at}
+        for index in self.name_at:
+            model.setHeaderData(index, Qt.Orientation.Horizontal, hint, Qt.ItemDataRole.ToolTipRole)
+        self._show()
+
+    def clicked(self, index: int) -> None:
+        if index not in self.name_at:
+            return                                # 點到不能排序的欄：沒有反應
+        self.column, self.mode = sorting.next_state(self.column, self.mode, self.name_at[index])
+        if self.store is not None and self.key:
+            if self.mode == sorting.UPDATED:
+                self.store.pop(self.key, None)
+            else:
+                self.store[self.key] = [self.column, self.mode]
+        self._show()
+        self.on_change()
+
+    def _show(self) -> None:
+        model = self.header.model()
+        for index, title in self.titles.items():
+            if self.mode != sorting.UPDATED and self.name_at[index] == self.column:
+                title += SORT_MARKS[self.mode]
+            model.setHeaderData(index, Qt.Orientation.Horizontal, title)
+
+    def apply(self, rows: Sequence[dict]) -> list[dict]:
+        return sorting.sort_rows(rows, self.mode, self.getters.get(self.column), self.updated)
+
+    def describe(self) -> str:
+        """目前的排法，顯示在清單上方。"""
+        if self.mode == sorting.UPDATED:
+            return tr("排序：最後更動時間")
+        title = self.titles[self.index_of[self.column]]
+        text = tr("排序：{column} 升序") if self.mode == sorting.ASC else tr("排序：{column} 降序")
+        return text.format(column=title)
+
+
 def scale_tree_columns(tree, weights: Optional[Sequence[float]] = None,  # noqa: ANN001
                        store: Optional[dict] = None, key: str = "") -> None:
     tree.column_scaler = ColumnScaler(tree, tree.header(), weights, store, key)
@@ -286,7 +362,7 @@ def selected_id(table: QTableWidget):  # noqa: ANN201
 
 
 def table_content(table: QTableWidget) -> tuple[list[str], list[list[str]]]:
-    headers = [table.horizontalHeaderItem(c).text() for c in range(table.columnCount())]
+    headers = [plain_header(table.horizontalHeaderItem(c).text()) for c in range(table.columnCount())]
     rows = [[table.item(r, c).text() if table.item(r, c) else "" for c in range(table.columnCount())]
             for r in range(table.rowCount())]
     return headers, rows

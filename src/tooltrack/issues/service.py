@@ -122,7 +122,7 @@ def _row(issue: Issue, reasons: dict, parties: dict, paths: dict) -> dict:
         "submodule": issue.submodule or "", "category_id": issue.category_id,
         "category": paths.get(issue.category_id, ""),
         "description": issue.description, "next_action": issue.next_action or "",
-        "created_at": issue.created_at, "closed_at": issue.closed_at,
+        "created_at": issue.created_at, "closed_at": issue.closed_at, "updated_at": issue.updated_at,
     }
 
 

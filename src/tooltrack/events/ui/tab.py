@@ -85,6 +85,7 @@ class EventDetail(DetailPanel):
 class EventTracking(TrackingViewBase):
     key = "events"
     weights = [1.8, 1.7, 3.2, 1.6, 1.5, 2.1, 1.6, 1.3, 1.5, 1.2, 1.9, 1.6, 1.6]
+    time_columns = [(5, "target_date"), (11, "created_at"), (12, "last_changed_at")]
     export_name = "events.xlsx"
     default_group = {"open": "type", "pending": "pending_reason", "stale": "", service.OVERDUE: "", "all": ""}
 

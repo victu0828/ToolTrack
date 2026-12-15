@@ -40,6 +40,8 @@ class RunsTab(QWidget):
             filters.addWidget(widget)
         filters.addWidget(self.keyword, 1)
         filters.addWidget(self.count_label)
+        self.sort_label = QLabel()
+        filters.addWidget(self.sort_label)
 
         self.new_button = QPushButton(tr("新增跑貨"))
         self.edit_button = QPushButton(tr("編輯跑貨"))
@@ -53,6 +55,13 @@ class RunsTab(QWidget):
                                     tr("備註")],
                        [0.7, 2, 1.3, 1.4, 1.8, 1.8, 1.5, 1, 1, 1.5, 0.8, 2.5],
                        store=cfg.column_widths, key="runs.list")
+        # 點時間欄位的標題切換排序：最後更動時間 → 升序 → 降序
+        self.sorter = qh.TimeSort(
+            self.table.horizontalHeader(),
+            [(index, name, lambda row, name=name: row[name]) for index, name in
+             ((3, "run_date"), (4, "start_time"), (5, "end_time"), (6, "run_seconds"),
+              (9, "retest_total_seconds"))],
+            lambda row: row["updated_at"], self.refresh, cfg.sort_orders, "runs.list")
 
         self.retest_new = QPushButton(tr("新增重測"))
         self.retest_edit = QPushButton(tr("編輯重測"))
@@ -117,13 +126,14 @@ class RunsTab(QWidget):
         with session_scope(self.Session) as s:
             tools = [(None, tr("全部機台"))] + [(t.tool_id, t.tool_id) for t in core.list_tools(s)]
             qh.fill_combo(self.tool_combo, tools, self.tool_combo.currentData())
-            self.rows = service.run_rows(s, tool_id=self.tool_combo.currentData(),
-                                         date_from=self.date_from.value(), date_to=self.date_to.value(),
-                                         keyword=self.keyword.text())
+            self.rows = self.sorter.apply(service.run_rows(
+                s, tool_id=self.tool_combo.currentData(), date_from=self.date_from.value(),
+                date_to=self.date_to.value(), keyword=self.keyword.text()))
         blocked = self.table.blockSignals(True)
         qh.fill_table(self.table, [self._run_texts(row) for row in self.rows], ids=[r["id"] for r in self.rows])
         self.table.blockSignals(blocked)
         self.count_label.setText(tr("共 {n} 筆").format(n=len(self.rows)))
+        self.sort_label.setText(self.sorter.describe())
         self.refresh_retests()
 
     def refresh_retests(self) -> None:

@@ -35,6 +35,7 @@ class TrackingViewBase(QWidget):
     changed = Signal()
     key = ""                       # 欄寬記憶用的名稱
     weights: list = []             # 自動模式下各欄寬度的比例
+    time_columns: list = []        # 可以點標題排序的時間欄位：[(第幾欄, 列資料的鍵)]
     export_name = "export.xlsx"
     default_group = {"open": "tool_id", "pending": "pending_reason", "stale": "", "all": ""}
 
@@ -57,6 +58,7 @@ class TrackingViewBase(QWidget):
         self.keyword.setPlaceholderText(tr("關鍵字"))
         self.keyword.setClearButtonEnabled(True)
         self.count_label = QLabel()
+        self.sort_label = QLabel()
 
         self._extra_filters = self.extra_filters()
         filters = QHBoxLayout()
@@ -67,6 +69,7 @@ class TrackingViewBase(QWidget):
             filters.addWidget(widget)
         filters.addWidget(self.keyword, 1)
         filters.addWidget(self.count_label)
+        filters.addWidget(self.sort_label)
 
         self.new_button = QPushButton(self.new_label())
         self.edit_button = QPushButton(tr("編輯內容"))
@@ -81,6 +84,11 @@ class TrackingViewBase(QWidget):
         self.tree.setUniformRowHeights(True)
         self.tree.setIndentation(14)
         qh.scale_tree_columns(self.tree, self.weights, cfg.column_widths, f"{self.key}.list")
+        # 點時間欄位的標題切換排序：最後更動時間 → 升序 → 降序
+        self.sorter = qh.TimeSort(
+            self.tree.header(), [(index, name, lambda row, name=name: row[name])
+                                 for index, name in self.time_columns],
+            lambda row: row["updated_at"], self.refresh, cfg.sort_orders, f"{self.key}.list")
 
         self.detail = self.make_detail()
         splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -176,7 +184,7 @@ class TrackingViewBase(QWidget):
             tools = [(None, tr("全部機台"))] + [(t.tool_id, t.tool_id) for t in core.list_tools(s)]
             qh.fill_combo(self.tool_combo, tools, self.tool_combo.currentData())
             self.refresh_filters(s)
-            self.rows = self.query(s)
+            self.rows = self.sorter.apply(self.query(s))
 
         blocked = self.tree.blockSignals(True)
         self.tree.clear()
@@ -215,6 +223,7 @@ class TrackingViewBase(QWidget):
         if stale_count:
             text += tr("，") + tr("{n} 筆超過 {d} 天未更新").format(n=stale_count, d=self.cfg.stale_days)
         self.count_label.setText(text)
+        self.sort_label.setText(self.sorter.describe())
         if selected is not None:
             self.tree.setCurrentItem(selected)
         self.detail.show_item(self.current_item_id())

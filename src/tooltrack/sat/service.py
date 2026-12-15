@@ -252,7 +252,7 @@ def _row(test: SatTest, reasons: dict, parties: dict, categories: dict) -> dict:
         "party_id": test.party_id, "party": party.name if party else "",
         "result": test.result or "", "result_note": test.result_note or "",
         "next_action": test.next_action or "", "issue_id": test.issue_id,
-        "created_at": test.created_at, "closed_at": test.closed_at,
+        "created_at": test.created_at, "closed_at": test.closed_at, "updated_at": test.updated_at,
     }
 
 

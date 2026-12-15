@@ -425,3 +425,92 @@ def test_english_labels(qtbot, cfg, Session, lookups, dialogs):
                                widget.delete_button)] == ["New action…", "Paste several lines…", "Edit action",
                                                           "Mark done", "Delete action"]
     assert widget.count_label.text() == "Showing 0   Open 0   Overdue 0"
+
+
+# ---------------------------------------------------------------- 點時間欄位的標題排序
+
+@pytest.fixture
+def three(tab, Session):
+    """a：期限 12-20、最早建立、最早更動；b：期限 12-18、最晚建立、最近更動；c：沒有期限。"""
+    with session_scope(Session) as s:
+        ids = [service.create_action(s, content=text, due_date=due, created_at=created, now=now).id
+               for text, due, created, now in (
+                   ("a", "2030-12-20", "2026-12-01T01:00:00Z", "2026-12-10T00:00:00Z"),
+                   ("b", "2030-12-18", "2026-12-03T01:00:00Z", "2026-12-12T00:00:00Z"),
+                   ("c", None, "2026-12-02T01:00:00Z", "2026-12-11T00:00:00Z"))]
+    tab.refresh()
+    return ids
+
+
+def _contents(tab):
+    return [tab.table.item(row, 4).text() for row in range(tab.table.rowCount())]
+
+
+def _click(tab, column):
+    tab.table.horizontalHeader().sectionClicked.emit(column)
+
+
+def test_actions_start_in_last_changed_order(tab, three):
+    assert _contents(tab) == ["b", "c", "a"] and tab.sort_label.text() == "排序：最後更動時間"
+
+
+def test_three_sort_modes_on_due_created_and_done(tab, three, cfg, lookups):
+    assert _headers(tab)[6:] == ["期限", "Lot", "建立時間", "完成時間"]
+    _click(tab, 6)                                            # 期限 升序，沒有期限的排最後
+    assert _contents(tab) == ["b", "a", "c"] and tab.sort_label.text() == "排序：期限 升序"
+    _click(tab, 6)
+    assert _contents(tab) == ["a", "b", "c"] and tab.sort_label.text() == "排序：期限 降序"
+    _click(tab, 6)
+    assert _contents(tab) == ["b", "c", "a"] and tab.sort_label.text() == "排序：最後更動時間"
+    _click(tab, 8)                                            # 建立時間（前面多了一個自訂欄位 Lot）
+    assert _contents(tab) == ["a", "c", "b"] and cfg.sort_orders == {"actions.list": ["created_at", "asc"]}
+    _click(tab, 7)                                            # 自訂欄位不是時間欄位
+    assert _contents(tab) == ["a", "c", "b"]
+
+
+def test_done_time_sorting(tab, three, Session):
+    with session_scope(Session) as s:
+        service.set_done(s, three[0], True, done_at="2026-12-05T01:00:00Z")
+        service.set_done(s, three[2], True, done_at="2026-12-04T01:00:00Z")
+    qh.select_combo(tab.view_combo, service.VIEW_ALL)
+    _click(tab, 9)                                            # 完成時間 升序：還沒完成的 b 排最後
+    assert _contents(tab) == ["c", "a", "b"] and tab.sort_label.text() == "排序：完成時間 升序"
+    _click(tab, 9)
+    assert _contents(tab) == ["a", "c", "b"]
+
+
+def test_clicking_the_box_still_hits_the_right_row_after_sorting(tab, three, Session):
+    _click(tab, 8)
+    _click(tab, 8)                                            # 建立時間 降序：b、c、a
+    assert _contents(tab) == ["b", "c", "a"]
+    tab.table.cellClicked.emit(2, 0)                          # 點第三列的方格：完成的是 a
+    done = {row["content"]: row["done"] for row in _stored(Session)}
+    assert done == {"a": True, "b": False, "c": False}
+    assert _contents(tab) == ["b", "c"]
+    late = tab.table.item(0, 6)
+    assert late.text() == "2030-12-18"                        # 期限等欄位仍對到同一筆
+
+
+def test_sort_survives_custom_field_changes_and_restart(tab, three, Session, cfg, qtbot, lookups):
+    _click(tab, 8)                                            # 建立時間 升序
+    with session_scope(Session) as s:
+        service.save_field(s, None, "優先度", 20)             # 多一個自訂欄位，建立時間往後移一欄
+    tab.refresh()
+    assert _headers(tab)[9] == "建立時間 ▲" and _contents(tab) == ["a", "c", "b"]      # 箭頭跟著換到新位置
+    assert tab.sort_label.text() == "排序：建立時間 升序"
+    _click(tab, 9)
+    assert _contents(tab) == ["b", "c", "a"]
+
+    again = ActionsTab(cfg, Session)                          # 重新開啟程式
+    qtbot.addWidget(again)
+    assert _contents(again) == ["b", "c", "a"] and again.sort_label.text() == "排序：建立時間 降序"
+
+
+def test_export_follows_the_order_on_screen(tab, three, tmp_path, monkeypatch):
+    _click(tab, 6)
+    target = tmp_path / "actions.csv"
+    monkeypatch.setattr(qh, "ask_save_path", lambda parent, name: str(target))
+    tab.export_button.click()
+    lines = target.read_text(encoding="utf-8-sig").splitlines()
+    assert lines[0].startswith("完成,編號,機台,分類,內容,負責人,期限,")       # 標題沒有多出排序符號
+    assert [line.split(",")[4] for line in lines[1:]] == ["b", "a", "c"]

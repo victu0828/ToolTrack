@@ -22,6 +22,7 @@ class Run(Base):
     fail_die: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     issue_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("issues.id"))
     note: Mapped[Optional[str]] = mapped_column(Text)
+    updated_at: Mapped[Optional[str]] = mapped_column(Text)            # 最後更動時間（含重測紀錄的增刪改）
 
     retests: Mapped[list["Retest"]] = relationship(
         back_populates="run", cascade="all, delete-orphan",

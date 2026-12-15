@@ -142,3 +142,91 @@ def test_export_uses_what_is_on_screen(tab, Session, tmp_path, monkeypatch):
     lines = target.read_text(encoding="utf-8-sig").splitlines()
     assert lines[0].startswith("編號,Wafer ID,機台,日期")
     assert "LOT1-01,T01,2026-12-07,2026-12-07 09:00,2026-12-07 11:30,2 小時 30 分" in lines[1]
+
+
+# ---------------------------------------------------------------- 點時間欄位的標題排序
+
+@pytest.fixture
+def three_runs(tab, Session):
+    """W-A 2 小時、W-B 8 小時、W-C 還沒跑完；W-A 最後才被改過（加了重測）。"""
+    with session_scope(Session) as s:
+        a = service.create_run(s, wafer_id="W-A", tool_id="T01", start_time="2026-12-07T01:00:00Z",
+                               end_time="2026-12-07T03:00:00Z", now="2026-12-07T04:00:00Z").id
+        service.create_run(s, wafer_id="W-B", tool_id="T01", start_time="2026-12-08T01:00:00Z",
+                           end_time="2026-12-08T09:00:00Z", now="2026-12-08T10:00:00Z")
+        service.create_run(s, wafer_id="W-C", tool_id="T02", start_time="2026-12-09T01:00:00Z",
+                           now="2026-12-09T02:00:00Z")
+        service.add_retest(s, a, retest_start="2026-12-07T04:00:00Z", retest_end="2026-12-07T05:00:00Z",
+                           now="2026-12-10T00:00:00Z")
+    tab.refresh()
+    return a
+
+
+def _wafers(tab):
+    return [tab.table.item(row, 1).text() for row in range(tab.table.rowCount())]
+
+
+def _click(tab, column):
+    tab.table.horizontalHeader().sectionClicked.emit(column)
+
+
+def test_runs_start_in_last_changed_order(tab, three_runs):
+    assert _wafers(tab) == ["W-A", "W-C", "W-B"]              # 最近改過的在最前面
+    assert tab.sort_label.text() == "排序：最後更動時間" and tab.count_label.text() == "共 3 筆"
+
+
+def test_clicking_a_time_header_goes_ascending_descending_and_back(tab, three_runs, cfg):
+    _click(tab, 4)                                            # 「開始」
+    assert _wafers(tab) == ["W-A", "W-B", "W-C"] and tab.sort_label.text() == "排序：開始 升序"
+    assert cfg.sort_orders == {"runs.list": ["start_time", "asc"]}
+    _click(tab, 4)
+    assert _wafers(tab) == ["W-C", "W-B", "W-A"] and tab.sort_label.text() == "排序：開始 降序"
+    _click(tab, 4)
+    assert _wafers(tab) == ["W-A", "W-C", "W-B"] and tab.sort_label.text() == "排序：最後更動時間"
+    assert cfg.sort_orders == {}
+
+
+def test_every_time_related_column_can_be_sorted(tab, three_runs):
+    headers = [tab.table.horizontalHeaderItem(c).text() for c in range(tab.table.columnCount())]
+    assert [headers[c] for c in sorted(tab.sorter.name_at)] == ["日期", "開始", "結束", "跑貨時間", "重測時間合計"]
+    _click(tab, 5)                                            # 「結束」：還沒結束的排最後
+    assert _wafers(tab) == ["W-A", "W-B", "W-C"]
+    _click(tab, 5)
+    assert _wafers(tab) == ["W-B", "W-A", "W-C"]
+    _click(tab, 6)                                            # 「跑貨時間」照長短排，不是照文字
+    assert _wafers(tab) == ["W-A", "W-B", "W-C"] and tab.sort_label.text() == "排序：跑貨時間 升序"
+    _click(tab, 6)
+    assert _wafers(tab) == ["W-B", "W-A", "W-C"]
+    _click(tab, 9)                                            # 「重測時間合計」：只有 W-A 有重測
+    assert _wafers(tab)[0] == "W-A"
+    _click(tab, 3)                                            # 「日期」
+    assert _wafers(tab) == ["W-A", "W-B", "W-C"]
+    _click(tab, 1)                                            # Wafer ID 不是時間欄位：沒有反應
+    assert _wafers(tab) == ["W-A", "W-B", "W-C"] and tab.sort_label.text() == "排序：日期 升序"
+
+
+def test_selection_and_retests_follow_the_run_after_sorting(tab, three_runs):
+    tab.table.selectRow(0)                                    # W-A
+    assert tab.retest_table.rowCount() == 1
+    _click(tab, 4)
+    _click(tab, 4)                                            # 降序：W-A 跑到最後一列
+    assert _wafers(tab) == ["W-C", "W-B", "W-A"]
+    assert qh.selected_id(tab.table) == three_runs and tab.table.currentRow() == 2
+    assert tab.retest_table.rowCount() == 1 and "W-A" in tab.retest_box.title()
+
+
+def test_sort_choice_is_remembered_for_next_time(tab, three_runs, qtbot, cfg, Session, api):
+    _click(tab, 4)
+    _click(tab, 4)
+    again = RunsTab(cfg, Session, issue_api=api)              # 重新開啟程式
+    qtbot.addWidget(again)
+    assert _wafers(again) == ["W-C", "W-B", "W-A"] and again.sort_label.text() == "排序：開始 降序"
+
+
+def test_editing_a_run_brings_it_to_the_top(tab, three_runs, Session):
+    with session_scope(Session) as s:
+        row = next(r for r in service.run_rows(s) if r["wafer_id"] == "W-B")
+        service.update_run(s, row["id"], wafer_id="W-B", tool_id="T01", start_time=row["start_time"],
+                           end_time=row["end_time"], fail_die=9)
+    tab.refresh()
+    assert _wafers(tab) == ["W-B", "W-A", "W-C"]
