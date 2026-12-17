@@ -17,8 +17,8 @@ def _revision(db_path):
 
 
 def test_revisions_are_sequential_numbers():
-    assert startup.known_revisions() == ["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008"]
-    assert startup.head_revision() == "0008"
+    assert startup.known_revisions() == ["0001", "0002", "0003", "0004", "0005", "0006", "0007", "0008", "0009"]
+    assert startup.head_revision() == "0009"
 
 
 def test_new_database_is_created_without_backup(db_path, backup_dir):
@@ -49,8 +49,8 @@ def test_older_database_is_backed_up_then_migrated(db_path, backup_dir):
     result = prepare_database(db_path, backup_dir)
 
     assert result.action == "migrated"
-    assert (result.from_revision, result.to_revision) == ("0001", "0008")
-    assert _revision(db_path) == "0008"
+    assert (result.from_revision, result.to_revision) == ("0001", "0009")
+    assert _revision(db_path) == "0009"
     # 備份是升級前的樣子
     assert result.backup_path.exists() and "pre-migration-0001" in result.backup_path.name
     assert _revision(result.backup_path) == "0001"
@@ -217,7 +217,7 @@ def test_adding_the_events_module_keeps_existing_data(db_path, backup_dir):
 
     result = prepare_database(db_path, backup_dir)
 
-    assert (result.action, result.from_revision, result.to_revision) == ("migrated", "0005", "0008")
+    assert (result.action, result.from_revision, result.to_revision) == ("migrated", "0005", "0009")
     assert "pre-migration-0005" in result.backup_path.name
     with closing(sqlite3.connect(db_path)) as conn:
         assert conn.execute("select description from issues").fetchall() == [("keep me",)]
@@ -247,7 +247,7 @@ def test_adding_the_actions_module_keeps_existing_data(db_path, backup_dir):
 
     result = prepare_database(db_path, backup_dir)
 
-    assert (result.action, result.from_revision, result.to_revision) == ("migrated", "0006", "0008")
+    assert (result.action, result.from_revision, result.to_revision) == ("migrated", "0006", "0009")
     assert "pre-migration-0006" in result.backup_path.name
     with closing(sqlite3.connect(db_path)) as conn:
         assert conn.execute("select description from issues").fetchall() == [("keep me",)]
@@ -280,7 +280,7 @@ def test_runs_get_a_last_changed_time_from_existing_data(db_path, backup_dir):
 
     result = prepare_database(db_path, backup_dir)
 
-    assert (result.action, result.from_revision, result.to_revision) == ("migrated", "0007", "0008")
+    assert (result.action, result.from_revision, result.to_revision) == ("migrated", "0007", "0009")
     assert "pre-migration-0007" in result.backup_path.name
     with closing(sqlite3.connect(db_path)) as conn:
         assert conn.execute("select id, wafer_id, fail_die, updated_at from runs order by id").fetchall() == [
@@ -288,3 +288,39 @@ def test_runs_get_a_last_changed_time_from_existing_data(db_path, backup_dir):
         assert conn.execute("select content from actions").fetchall() == [("keep me",)]
         column = [row for row in conn.execute("pragma table_info(runs)") if row[1] == "updated_at"][0]
         assert column[2].upper() == "TEXT"                                              # 只用標準型別
+
+
+# ---------------------------------------------------------------- 0.5.4 → 0.5.5：新增探針卡模組
+
+def test_adding_the_probe_card_module_keeps_existing_data(db_path, backup_dir):
+    """從 0.5.4 的資料庫（0008）升級：只多出探針卡的四張表，原有資料原封不動。"""
+    db_path.parent.mkdir(parents=True)
+    engine = make_engine(db_path)
+    startup.upgrade(engine, "0008")
+    with engine.begin() as conn:
+        conn.execute(text("insert into tools (tool_id) values ('T01')"))
+        conn.execute(text("insert into runs (id, wafer_id, tool_id, run_date, start_time, fail_die, updated_at) values "
+                          "(1, 'W1', 'T01', '2026-12-07', '2026-12-07T01:00:00Z', 2, '2026-12-07T02:00:00Z')"))
+        conn.execute(text("insert into actions (id, content, done, created_at, updated_at) "
+                          "values (1, 'keep me', 0, '2026-12-07T05:00:00Z', '2026-12-07T05:00:00Z')"))
+    engine.dispose()
+
+    result = prepare_database(db_path, backup_dir)
+
+    assert (result.action, result.from_revision, result.to_revision) == ("migrated", "0008", "0009")
+    assert "pre-migration-0008" in result.backup_path.name
+    tables = ("probe_cards", "probe_card_fields", "probe_card_values", "probe_card_log")
+    with closing(sqlite3.connect(db_path)) as conn:
+        assert conn.execute("select wafer_id, updated_at from runs").fetchall() == [("W1", "2026-12-07T02:00:00Z")]
+        assert conn.execute("select content from actions").fetchall() == [("keep me",)]
+        for table in tables:
+            assert conn.execute(f"select count(*) from {table}").fetchone()[0] == 0
+        assert [row[1] for row in conn.execute("pragma table_info(probe_cards)")] == [
+            "id", "card_no", "tool_id", "note", "is_active", "created_at", "updated_at"]
+        assert [row[1] for row in conn.execute("pragma table_info(probe_card_log)")] == [
+            "id", "card_id", "from_tool_id", "to_tool_id", "changed_at", "note", "created_at"]
+        types = {row[2].upper() for table in tables for row in conn.execute(f"pragma table_info({table})")}
+        assert types <= {"INTEGER", "TEXT"}                                             # 只用標準型別
+        with pytest.raises(sqlite3.IntegrityError):                                     # 卡號不能重複
+            conn.execute("insert into probe_cards (card_no, is_active, created_at, updated_at) "
+                         "values ('PC-01', 1, 'x', 'x'), ('PC-01', 1, 'x', 'x')")

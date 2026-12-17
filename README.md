@@ -2,7 +2,7 @@
 
 **English** | [繁體中文](README.zh-TW.md)
 
-A single-user Windows desktop application. All data lives in one SQLite file on the local machine; nothing goes to the cloud. It has five modules:
+A single-user Windows desktop application. All data lives in one SQLite file on the local machine; nothing goes to the cloud. It has six modules:
 
 | Tab | Purpose |
 |---|---|
@@ -11,6 +11,7 @@ A single-user Windows desktop application. All data lives in one SQLite file on 
 | SAT | SAT, qualification, verification and other test cases, each tracked to a status and a result |
 | Events | Work that is not tied to one tool, such as waiting for front-end wafers before production or preparing a new tool for move-in |
 | Actions | A to-do list, one line per task, with your own categories and fields |
+| Probe Cards | Which probe card is on which tool, which cards are idle, and the history of card changes |
 
 The interface is available in Traditional Chinese (default) and English; switch under **File → Settings → General**.
 
@@ -51,7 +52,8 @@ Under **File → Settings**, set these up in order:
 4. **Test categories** and **Test templates**: categories and predefined standard tests for the SAT tab
 5. **Event types** and **Event stages**: types for the Events tab, each with its own list of stages
 6. **Action categories** and **Action custom fields**: categories for the Actions tab and any extra fields you want (optional)
-7. If needed, adjust **Party types** and **Pending reasons**
+7. **Probe card custom fields**: any extra fields you want to keep for each probe card (optional)
+8. If needed, adjust **Party types** and **Pending reasons**
 
 ---
 
@@ -184,6 +186,31 @@ A simple to-do list, one line per task.
 - The task is free text.
 - **Categories**: add, rename or deactivate them under Settings → Action categories. There are no built-in categories.
 - **Custom fields**: add your own fields under Settings → Action custom fields (for example lot, priority or meeting). Each field adds a column to the list and a box to the add and edit dialogs; the content is free text, searchable, and included in exports and reports. Deactivating a field hides it but keeps what was entered, and reactivating brings it back. Fields are text only, with no drop-down lists or number formats.
+
+### Probe Cards
+
+Records which probe card is on which tool. The tab is organized by tool.
+
+**Tools table (top).** One row per tool, taken from the tools you set up in Settings, showing the card that is mounted now.
+
+- Type a card ID straight into the **Probe card** cell (double-click the cell, or select it and start typing). A new ID mounts that card, a different ID changes the card, and clearing the cell removes it. Card IDs are not case-sensitive.
+- Or use **Mount / change probe card…** and **Remove probe card**, which also let you set the time and add a note.
+- If the ID is not known yet, the program asks before adding the new card; it never creates one silently.
+
+**Idle cards.** The line at the top of the tab shows how many cards are idle and which ones. The card list at the bottom left shows idle cards by default; switch it to mounted, all, or retired.
+
+**Card change records (bottom right).** Every mount, removal and move is recorded with its time. Select a tool to see what went on and off it, or select a card to see where it has been. The time and note of a record can be edited, and the latest record of each card can be undone.
+
+**Rules.**
+
+- A tool holds one card at a time. Mounting a new card removes the old one automatically, and the old one becomes idle.
+- A card is in one place at a time. Entering it on another tool moves it there directly.
+- Times must stay in order for each card: a change cannot be dated before that card's previous record.
+- A card that is no longer used can be retired, which takes it off the idle list; it must be removed from its tool first. A card with no history (a typo) can be deleted; a card with change records can only be retired.
+
+**Your own fields.** Add fields under Settings → Probe card custom fields (for example model, pin count or vendor). The data belongs to the card and moves with it to another tool. Each field adds a column to both tables and a box to the card dialog; the content is free text and searchable. Deactivating a field hides it but keeps what was entered.
+
+Both tables can be sorted by clicking any header (the defaults are tool ID and card ID) and exported. Probe cards are not part of the daily and weekly reports.
 
 ### Changing saved data
 
@@ -346,7 +373,8 @@ ToolTrack/
 │  ├─ runs/                  Module B: runs
 │  ├─ sat/                   Module C: SAT tests
 │  ├─ events/                Module D: events
-│  └─ actions/               Module E: actions
+│  ├─ actions/               Module E: actions
+│  └─ probecards/            Module F: probe cards
 └─ tests/                    Tests, one folder per module
 ```
 

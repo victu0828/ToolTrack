@@ -50,7 +50,8 @@ def test_version_is_defined_in_one_place_only():
 
 def test_module_tabs(window):
     assert [window.tabs.tabText(i) for i in range(window.tabs.count())] == [
-        "Issues 問題紀錄", "Runs 量產追蹤", "SAT 測試", "Events 事件", "Actions 待辦"]
+        "Issues 問題紀錄", "Runs 量產追蹤", "SAT 測試", "Events 事件", "Actions 待辦",
+        "Probe Card 探針卡"]
     for index in range(window.tabs.count()):
         window.tabs.setCurrentIndex(index)            # 切換分頁會重新整理，不應出錯
 
@@ -182,7 +183,7 @@ def test_run_can_open_an_issue_through_the_issue_module(window, Session, monkeyp
 
 def test_modules_do_not_import_each_other():
     """Issue / Run 貨 / SAT / 事件 / Actions 五個模組只能依賴共用核心，不能互相匯入。"""
-    modules = ["issues", "runs", "sat", "events", "actions"]
+    modules = ["issues", "runs", "sat", "events", "actions", "probecards"]
     for name in modules:
         others = [m for m in modules if m != name]
         for path in (ROOT / "src" / "tooltrack" / name).rglob("*.py"):
@@ -205,7 +206,7 @@ def test_settings_pages_edit_lookup_tables(window, cfg, Session, qtbot, monkeypa
     qtbot.addWidget(dialog)
     assert [dialog.pages.tabText(i) for i in range(dialog.pages.count())] == [
         "一般", "機台", "分類樹", "對象類型", "往來對象", "Pending 原因", "測試大分類", "測試範本", "事件類型", "事件階段",
-        "Action 分類", "Action 自訂欄位"]
+        "Action 分類", "Action 自訂欄位", "探針卡自訂欄位"]
     assert dialog.reasons.table.rowCount() == 6
 
     def fake_run(record_dialog):
@@ -529,3 +530,68 @@ def test_every_column_of_every_list_can_be_sorted(window, cfg, Session):
             assert label.text() == "排序：最後更動時間" and rows() == 2, (key, title)
         header.sectionClicked.emit(0)
     assert set(cfg.sort_orders) == {"issues.list", "sat.list", "events.list", "runs.list", "actions.list"}
+
+
+# ---------------------------------------------------------------- Probe Card 分頁與它的設定
+
+def test_probe_card_tab_and_its_custom_fields(window, cfg, Session, qtbot, monkeypatch, dialogs):
+    from PySide6.QtWidgets import QApplication
+
+    from tooltrack.probecards import service as probecards
+
+    tab = window.probe_tab
+    assert window.tabs.widget(5) is tab
+    assert [tab.tool_table.item(r, 0).text() for r in range(tab.tool_table.rowCount())] == ["T01", "T02"]
+    assert tab.tool_table.columnCount() == 4 and tab.idle_label.text() == "閒置探針卡 0 張"
+
+    dialog = SettingsDialog(cfg, Session, window)                # 在設定頁加一個自訂欄位
+    qtbot.addWidget(dialog)
+
+    def add(record_dialog):
+        record_dialog.widgets["name"].setText("型號")
+        record_dialog.accept()
+        return True
+
+    monkeypatch.setattr(qh, "run_dialog", add)
+    dialog.probe_card_fields.add()
+    dialog.probe_card_fields.add()                               # 同名會被擋下
+    assert "已經有同名的項目：型號" in dialogs["warn"][-1]
+    with session_scope(Session) as s:
+        field = probecards.list_fields(s)[0]
+        assert field.name == "型號"
+        probecards.create_card(s, card_no="PC-01", values={field.id: "V93K"})
+        core.add_tool(s, "T03")                                  # 新機台會自動多一列
+
+    window.tabs.setCurrentIndex(5)                               # 切到分頁時重新整理
+    assert [tab.tool_table.horizontalHeaderItem(c).text() for c in range(5)] == [
+        "機台", "探針卡", "型號", "裝上時間", "備註"]
+    assert tab.tool_table.rowCount() == 3 and tab.idle_label.text() == "閒置探針卡 1 張：PC-01"
+    tab.tool_table.item(2, 1).setText("pc-01")                   # 在 T03 那一列直接打卡號
+    QApplication.processEvents()
+    assert [tab.tool_table.item(2, c).text() for c in range(3)] == ["T03", "PC-01", "V93K"]
+    assert tab.idle_label.text() == "閒置探針卡 0 張"
+
+
+def test_probe_card_tables_sort_on_every_column(window, Session):
+    from tooltrack.probecards import service as probecards
+
+    with session_scope(Session) as s:
+        probecards.save_field(s, None, "型號")
+        first = probecards.create_card(s, card_no="PC-01")
+        probecards.create_card(s, card_no="PC-02")
+        probecards.mount(s, "T01", first.id)
+    tab = window.probe_tab
+    tab.refresh()
+    for sorter, label, base, rows in ((tab.tool_sorter, tab.tool_sort_label, "排序：機台編號", 2),
+                                      (tab.card_sorter, tab.card_sort_label, "排序：探針卡號", 1)):
+        count = sorter.header.count()
+        assert sorted(sorter.name_at) == list(range(count)) and len(set(sorter.name_at.values())) == count
+        for column in range(count):
+            title = sorter.titles[column]
+            sorter.header.sectionClicked.emit(column)
+            assert label.text() == f"排序：{title} 升序"
+            sorter.header.sectionClicked.emit(column)
+            assert label.text() == f"排序：{title} 降序"
+            sorter.header.sectionClicked.emit(column)
+            assert label.text() == base
+    assert tab.tool_table.rowCount() == 2 and tab.card_table.rowCount() == 1

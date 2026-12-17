@@ -12,6 +12,7 @@ from tooltrack.core.db import Base
 from tooltrack.core.errors import ValidationError
 from tooltrack.events import service as events
 from tooltrack.issues import service as issues
+from tooltrack.probecards import service as probecards
 from tooltrack.runs import service as runs
 from tooltrack.sat import service as sat
 
@@ -51,6 +52,12 @@ def filled(session, seeded):
                                  created_at="2026-12-06T01:00:00Z")
     actions.set_done(session, todo.id, True, done_at="2026-12-07T01:00:00Z")
     actions.create_action(session, content="沒有機台也沒有期限")
+    model = probecards.save_field(session, None, "型號")
+    mounted = probecards.create_card(session, card_no="PC-01", note="主力卡, #1", values={model.id: "V93K"},
+                                     now="2026-12-06T01:00:00Z")
+    probecards.create_card(session, card_no="PC-02", now="2026-12-06T01:00:00Z")
+    probecards.mount(session, "T01", mounted.id, changed_at="2026-12-07T01:00:00Z", now="2026-12-08T01:00:00Z")
+    probecards.mount(session, "T02", mounted.id, changed_at="2026-12-08T01:00:00Z", now="2026-12-08T01:00:00Z")
     session.commit()
     return dump(session)
 
@@ -60,6 +67,7 @@ def test_export_then_import_gives_identical_data(session, filled, tmp_path):
     counts = transfer.export_csv(session, path, REV, "0.5.1", now="2026-12-11T05:00:00Z")
     assert counts["issues"] == 1 and counts["issue_log"] == 2 and counts["retests"] == 1
     assert (counts["actions"], counts["action_values"], counts["action_fields"]) == (2, 1, 1)
+    assert (counts["probe_cards"], counts["probe_card_values"], counts["probe_card_log"]) == (2, 1, 2)
     assert sum(counts.values()) == sum(len(rows) for rows in filled.values())
 
     for table in reversed(Base.metadata.sorted_tables):          # 模擬另一台電腦：先清成空的

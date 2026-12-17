@@ -1,4 +1,4 @@
-"""主視窗：把 Issues / Runs / SAT / Events / Actions 五個模組的分頁組在一起。
+"""主視窗：把 Issues / Runs / SAT / Events / Actions 六個模組的分頁組在一起。
 
 模組彼此不互相匯入。Run 貨與 SAT 需要開 issue 時，
 透過這裡交給它們的 issue_api（也就是 Issues 分頁）去做。
@@ -28,6 +28,7 @@ from ..runs.ui.tab import RunsTab
 from ..sat.ui.tab import SatTab
 from ..version import APP_NAME, __version__
 from . import report
+from ..probecards.ui.tab import ProbeCardTab
 from .report_dialog import ReportDialog
 from .settings import SettingsDialog
 
@@ -50,6 +51,8 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.events_tab, tr("Events 事件"))
         self.actions_tab = ActionsTab(cfg, Session)
         self.tabs.addTab(self.actions_tab, tr("Actions 待辦"))
+        self.probe_tab = ProbeCardTab(cfg, Session)
+        self.tabs.addTab(self.probe_tab, tr("Probe Card 探針卡"))
         self.tabs.currentChanged.connect(lambda _index: self.tabs.currentWidget().refresh())
         self.setCentralWidget(self.tabs)
 

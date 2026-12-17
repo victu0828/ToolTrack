@@ -264,3 +264,26 @@ def test_english_description(table):
     assert sorter.describe() == "Order: Done at, ascending"
     sorter.clicked(2)
     assert sorter.describe() == "Order: Done at, descending"
+
+
+# ---------------------------------------------------------------- 預設順序不是最後更動時間的清單
+
+def test_base_order_can_be_the_order_given(table):
+    """像機台對照表：預設依機台編號，點標題才換排法；值相同的維持原本的先後。"""
+    rows = [{"id": 1, "created": "b", "done": "x"}, {"id": 2, "created": "a", "done": "x"},
+            {"id": 3, "created": "", "done": "y"}]
+    sorter = qh.HeaderSort(table.horizontalHeader(),
+                           [(1, "created", sorting.by("created")), (2, "done", sorting.by("done"))],
+                           None, lambda: None, {}, "demo.base", base_label="機台編號")
+    assert sorter.describe() == "排序：機台編號" and ids(sorter.apply(rows)) == [1, 2, 3]
+    sorter.clicked(1)
+    assert sorter.describe() == "排序：建立時間 升序" and ids(sorter.apply(rows)) == [2, 1, 3]
+    sorter.clicked(2)
+    assert ids(sorter.apply(rows)) == [1, 2, 3]               # done 相同的維持原本先後
+    sorter.clicked(2)
+    assert ids(sorter.apply(rows)) == [3, 1, 2]
+    sorter.clicked(2)
+    assert sorter.describe() == "排序：機台編號" and ids(sorter.apply(rows)) == [1, 2, 3]
+    from PySide6.QtCore import Qt
+    tip = table.horizontalHeader().model().headerData(1, Qt.Orientation.Horizontal, Qt.ItemDataRole.ToolTipRole)
+    assert tip == "點一下切換排序：機台編號 → 升序 → 降序"

@@ -260,10 +260,12 @@ class HeaderSort:
     是因為內建箭頭朝上還是朝下，每個作業系統的外觀不一樣。
     """
 
-    def __init__(self, header: QHeaderView, columns: Sequence[tuple], updated: Callable[[dict], object],
-                 on_change: Callable[[], None], store: Optional[dict] = None, key: str = ""):
+    def __init__(self, header: QHeaderView, columns: Sequence[tuple],
+                 updated: Optional[Callable[[dict], object]], on_change: Callable[[], None],
+                 store: Optional[dict] = None, key: str = "", base_label: Optional[str] = None):
+        """updated 給 None、並給 base_label（例如「機台編號」）：預設順序就是資料原本的先後。"""
         self.header, self.updated, self.on_change = header, updated, on_change
-        self.store, self.key = store, key
+        self.store, self.key, self.base_label = store, key, base_label
         self.index_of = {name: index for index, name, _get in columns}
         self.name_at = {index: name for index, name, _get in columns}
         self.getters = {name: get for _index, name, get in columns}
@@ -271,7 +273,8 @@ class HeaderSort:
         header.setSectionsClickable(True)
         header.setSortIndicatorShown(False)
         header.sectionClicked.connect(self.clicked)
-        hint = tr("點一下切換排序：最後更動時間 → 升序 → 降序")
+        hint = (tr("點一下切換排序：最後更動時間 → 升序 → 降序") if base_label is None
+                else tr("點一下切換排序：{base} → 升序 → 降序").format(base=base_label))
         model = header.model()
         self.titles = {index: plain_header(model.headerData(index, Qt.Orientation.Horizontal))
                        for index in self.name_at}
@@ -304,7 +307,8 @@ class HeaderSort:
     def describe(self) -> str:
         """目前的排法，顯示在清單上方。"""
         if self.mode == sorting.UPDATED:
-            return tr("排序：最後更動時間")
+            return (tr("排序：最後更動時間") if self.base_label is None
+                    else tr("排序：{base}").format(base=self.base_label))
         title = self.titles[self.index_of[self.column]]
         text = tr("排序：{column} 升序") if self.mode == sorting.ASC else tr("排序：{column} 降序")
         return text.format(column=title)

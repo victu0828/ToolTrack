@@ -22,3 +22,4 @@
 | 0005_sat_tests.py | SAT 改版：sat_categories、sat_templates、sat_tests、sat_test_log，並把舊項目複製成測試紀錄 |
 | 0007_actions.py | Actions 模組：action_categories、action_fields、actions、action_values |
 | 0008_runs_updated_at.py | runs 多一欄 updated_at（最後更動時間），舊資料以結束或開始時間補上 |
+| 0009_probe_cards.py | 探針卡模組：probe_card_fields、probe_cards、probe_card_values、probe_card_log |

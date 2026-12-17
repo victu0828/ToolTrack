@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 
 from ..actions import service as actions
 from ..core import qt_helpers as qh
+from ..probecards import service as probecards
 from ..core import services as core
 from ..core import timeutil
 from ..core.backup import copy_database
@@ -440,6 +441,20 @@ class ActionFieldsPage(_NamedPage):
         actions.save_field(s, record_id, v["name"], v["sort_order"], v["is_active"])
 
 
+class ProbeCardFieldsPage(_NamedPage):
+    def __init__(self, Session, parent=None):  # noqa: ANN001
+        self.title = tr("探針卡自訂欄位")
+        self.hint = tr("替探針卡加上自己的欄位，例如型號、針數、廠商。資料記在探針卡上，卡換到別台機台時跟著卡走。"
+                       "每個欄位在 Probe Card 分頁的表格多一欄，內容是自由填寫的文字，順序依「排序」。"
+                       "停用後表格不再顯示這一欄，已經填的內容仍然保留。")
+        super().__init__(Session, parent)
+
+    def load(self, s): return self._records(probecards.list_fields(s))
+
+    def save(self, s, record_id, v):
+        probecards.save_field(s, record_id, v["name"], v["sort_order"], v["is_active"])
+
+
 class CategoryPage(QWidget):
     def __init__(self, Session, parent: Optional[QWidget] = None):  # noqa: ANN001
         super().__init__(parent)
@@ -666,6 +681,7 @@ class SettingsDialog(QDialog):
         self.event_stages = EventStagesPage(Session)
         self.action_categories = ActionCategoriesPage(Session)
         self.action_fields = ActionFieldsPage(Session)
+        self.probe_card_fields = ProbeCardFieldsPage(Session)
         self.pages = QTabWidget()
         self.pages.addTab(self.general, tr("一般"))
         self.pages.addTab(self.tools, tr("機台"))
@@ -679,6 +695,7 @@ class SettingsDialog(QDialog):
         self.pages.addTab(self.event_stages, tr("事件階段"))
         self.pages.addTab(self.action_categories, tr("Action 分類"))
         self.pages.addTab(self.action_fields, tr("Action 自訂欄位"))
+        self.pages.addTab(self.probe_card_fields, tr("探針卡自訂欄位"))
         self.pages.currentChanged.connect(self._page_changed)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.button(QDialogButtonBox.StandardButton.Close).setText(tr("關閉"))

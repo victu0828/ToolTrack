@@ -87,10 +87,17 @@ def ranked(name: str, order: Sequence[Any]) -> Callable[[dict], Any]:
 
 
 def sort_rows(rows: Sequence[dict], mode: str, key: Optional[Callable[[dict], Any]],
-              updated: Callable[[dict], Any]) -> list[dict]:
-    """回傳排好的新清單。沒有值的排最後；值相同的依最後更動時間，最近改過的在前。"""
-    recent = sorted((row for row in rows if not _blank(updated(row))), key=updated, reverse=True)
-    recent += [row for row in rows if _blank(updated(row))]
+              updated: Optional[Callable[[dict], Any]]) -> list[dict]:
+    """回傳排好的新清單。沒有值的排最後；值相同的依最後更動時間，最近改過的在前。
+
+    updated 給 None 代表這張清單的預設順序不是「最後更動時間」，而是資料原本的先後
+    （例如機台對照表依機台編號）；這時值相同的就維持原本的先後。
+    """
+    if updated is None:
+        recent = list(rows)
+    else:
+        recent = sorted((row for row in rows if not _blank(updated(row))), key=updated, reverse=True)
+        recent += [row for row in rows if _blank(updated(row))]
     if mode == UPDATED or key is None:
         return recent
     filled = [row for row in recent if not _blank(key(row))]
