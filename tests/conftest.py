@@ -22,6 +22,19 @@ def _chinese():
     set_language("zh")
 
 
+@pytest.fixture(autouse=True)
+def _steady_clock(monkeypatch):
+    """同一個測試裡，程式看到的「現在」固定不動。
+
+    清單預設依最後更動時間排，接連建立的幾筆資料如果剛好跨過整秒，先後就會跟平常不一樣，
+    測試會偶爾失敗。把時間固定在測試開始的那一刻，結果才每次都相同。
+    """
+    from tooltrack.core import timeutil
+
+    fixed = timeutil.now_iso()
+    monkeypatch.setattr(timeutil, "now_iso", lambda: fixed)
+
+
 @pytest.fixture
 def db_path(tmp_path):
     return tmp_path / "data" / "ToolTrack.db"

@@ -138,14 +138,16 @@ def update_card(session: Session, card_id: int, *, card_no: str, note: str = "",
     return card
 
 
-def delete_card(session: Session, card_id: int) -> None:
-    """刪除打錯的卡。有換卡紀錄的卡不能刪（會連歷史一起消失），請改用停用。"""
+def delete_card(session: Session, card_id: int) -> dict:
+    """刪除一張探針卡，連同它的全部換卡紀錄與自訂欄位內容。回傳刪掉了什麼。
+
+    卡還裝在機台上也可以刪，那台機台就變成沒有卡。只是不再使用的卡，建議改用停用，歷史才會留著。
+    """
     card = get_card(session, card_id)
-    if card.tool_id or card.moves:
-        raise ValidationError(tr("探針卡 {card} 已經有換卡紀錄，不能刪除；不再使用的話請改成停用").format(
-            card=card.card_no))
+    removed = {"card_no": card.card_no, "tool_id": card.tool_id or "", "moves": len(card.moves)}
     session.delete(card)
     session.flush()
+    return removed
 
 
 # ---------------------------------------------------------------- 裝上、卸下、換機台
@@ -260,6 +262,40 @@ def edit_log(session: Session, log_id: int, *, changed_at: str, note: str = "",
     log.card.updated_at = now
     session.flush()
     return log
+
+
+def delete_log(session: Session, log_id: int, now: Optional[str] = None) -> dict:
+    """刪除任何一筆換卡紀錄，這張卡其餘的紀錄自動接起來。回傳刪除後的情況。
+
+    - 刪的是最新的一筆：卡回到換之前的地方（和復原一樣）。
+    - 刪的是中間的一筆：後面那一筆的「從」改成接續前一筆的「到」。
+      如果接起來之後變成「從 A 到 A」，代表那次根本沒有移動，那一筆也一併拿掉。
+    - 卡最後所在的地方如果因此改變，而那台機台已經裝了別張卡，就不能刪（一台只能裝一張）。
+    """
+    log = get_log(session, log_id)
+    card = log.card
+    kept = [move for move in card.moves if move is not log]
+    place: Optional[str] = None                # 依剩下的紀錄從頭走一遍，算出每一筆的「從」
+    chain, dropped = [], [log]
+    for move in kept:
+        if move.to_tool_id == place:           # 接起來之後沒有移動
+            dropped.append(move)
+            continue
+        chain.append((move, place))
+        place = move.to_tool_id
+    if place != card.tool_id and place:
+        other = _on_tool(session, place)
+        if other is not None and other.id != card.id:
+            raise ValidationError(tr("刪除後 {card} 應該回到 {tool}，但 {tool} 現在裝著 {other}，請先卸下它").format(
+                card=card.card_no, tool=place, other=other.card_no))
+    for move, came_from in chain:
+        move.from_tool_id = came_from
+    for move in dropped:
+        card.moves.remove(move)
+    card.tool_id = place
+    card.updated_at = now or timeutil.now_iso()
+    session.flush()
+    return {"card_no": card.card_no, "tool_id": place or "", "removed": len(dropped)}
 
 
 def undo_last(session: Session, card_id: int, now: Optional[str] = None) -> Optional[str]:

@@ -216,6 +216,15 @@ def edit_log(session: Session, log_id: int, *, changed_at: Optional[str] = None,
     return log
 
 
+def delete_usage(session: Session, test_id: int) -> dict:
+    return flow.usage(session, test_id)
+
+
+def delete_test(session: Session, test_id: int) -> dict:
+    """刪除整筆測試與它的全部狀態紀錄。由它開立的 issue 不會被刪除。"""
+    return flow.delete(session, test_id)
+
+
 def delete_log(session: Session, log_id: int, now: Optional[str] = None) -> SatTestLog:
     """刪除一筆紀錄（開立紀錄除外），狀態依剩下的紀錄重新整理。結果不會跟著變。"""
     last = flow.delete_log(session, log_id, now)

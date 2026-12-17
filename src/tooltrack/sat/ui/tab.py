@@ -120,6 +120,18 @@ class TestTracking(TrackingViewBase):
     def select_hint(self) -> str:
         return tr("請先選一筆測試")
 
+    def delete_label(self) -> str:
+        return tr("刪除測試")
+
+    def item_title(self, row: dict) -> str:
+        return f"{row['tool_id']}　{row['title']}"
+
+    def delete_usage(self, s, item_id: int) -> dict:  # noqa: ANN001
+        return service.delete_usage(s, item_id)
+
+    def delete_item(self, s, item_id: int) -> dict:  # noqa: ANN001
+        return service.delete_test(s, item_id)
+
     def make_detail(self) -> TestDetail:
         return TestDetail(self.cfg, self.Session)
 

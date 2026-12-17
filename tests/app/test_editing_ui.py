@@ -100,10 +100,13 @@ def test_right_click_menus_list_every_action(window):
     issue_view, sat_view, event_view = [t for t, _id in _trackings(window)]
     for tracking, item_id in _trackings(window):
         tracking.select_item(item_id)
-    assert _labels(issue_view.tree.context_actions()) == ["編輯內容", "更新狀態／進度", None, "新增 Issue"]
+    assert _labels(issue_view.tree.context_actions()) == [
+        "編輯內容", "更新狀態／進度", "刪除 Issue", None, "新增 Issue"]
     assert _labels(sat_view.tree.context_actions()) == [
-        "編輯內容", "更新狀態／結果", "為這筆測試開 Issue", None, "新增測試"]
-    assert _labels(event_view.tree.context_actions()) == ["編輯內容", "更新狀態／階段", None, "新增事件"]
+        "編輯內容", "更新狀態／結果", "為這筆測試開 Issue", "刪除測試", None, "新增測試"]
+    assert _labels(event_view.tree.context_actions()) == [
+        "編輯內容", "更新狀態／階段", "刪除事件", None, "新增事件"]
+    assert [v.delete_button.text() for v in (issue_view, sat_view, event_view)] == ["刪除 Issue", "刪除測試", "刪除事件"]
 
     issue_view.tree.setCurrentItem(None)
     assert _labels(issue_view.tree.context_actions()) == ["新增 Issue"]
@@ -331,7 +334,7 @@ def test_any_record_but_the_opening_one_can_be_deleted(window, Session, seeded, 
 
     detail.log_table.selectRow(0)
     detail.delete_log()
-    assert dialogs["info"] == ["開立紀錄不能刪除"] and detail.log_table.rowCount() == 4
+    assert dialogs["info"] == ["開立紀錄不能單獨刪除。要把整筆刪掉，請用清單上方的刪除按鈕。"] and detail.log_table.rowCount() == 4
     assert _labels(detail.log_table.context_actions()) == ["編輯這筆紀錄"]
 
     detail.log_table.selectRow(2)                              # 刪掉中間的 Pending（確認一律回答「是」）

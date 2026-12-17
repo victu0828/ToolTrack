@@ -201,14 +201,18 @@ Records which probe card is on which tool. The tab is organized by tool.
 
 **Idle cards.** The line at the top of the tab shows how many cards are idle and which ones. The card list at the bottom left shows idle cards by default; switch it to mounted, all, or retired.
 
-**Card change records (bottom right).** Every mount, removal and move is recorded with its time. Select a tool to see what went on and off it, or select a card to see where it has been. The time and note of a record can be edited, and the latest record of each card can be undone.
+**Card change records (bottom right).** Every mount, removal and move is recorded with its time. Select a tool to see what went on and off it, or select a card to see where it has been. The time and note of a record can be edited, and any record can be deleted with **Delete this record**:
+
+- Deleting a card's latest record puts the card back where it was before that change.
+- Deleting an earlier record joins the card's remaining records together; the card's current location does not change. If a record ends up describing no move at all (from A to A), it is removed as well.
+- If the deletion would put the card back on a tool that now holds another card, the program asks you to remove that card first.
 
 **Rules.**
 
 - A tool holds one card at a time. Mounting a new card removes the old one automatically, and the old one becomes idle.
 - A card is in one place at a time. Entering it on another tool moves it there directly.
 - Times must stay in order for each card: a change cannot be dated before that card's previous record.
-- A card that is no longer used can be retired, which takes it off the idle list; it must be removed from its tool first. A card with no history (a typo) can be deleted; a card with change records can only be retired.
+- A card that is no longer used can be retired, which takes it off the idle list; it must be removed from its tool first. Any card can also be deleted, together with its change records, even while it is mounted (the tool is then left without a card). For a card that is simply no longer used, retiring is the better choice because the history is kept.
 
 **Your own fields.** Add fields under Settings → Probe card custom fields (for example model, pin count or vendor). The data belongs to the card and moves with it to another tool. Each field adds a column to both tables and a box to the card dialog; the content is free text and searchable. Deactivating a field hides it but keeps what was entered.
 
@@ -223,7 +227,8 @@ Saved data on the Issues, Runs, SAT and Events tabs can always be changed, in tw
 | Details (description, tool, category, sub-module, title, planned date, next step, opening time…) | Select the item and click **Edit details**, or **double-click** it in the list. On Runs the buttons are **Edit run** and **Edit retest** |
 | Status, Pending reason and who is being waited on, a test's result, an event's stage | Click **Update status / progress** (**Update status / result** for SAT, **Update status / stage** for Events). These leave a log entry, so they are kept apart from the details |
 | The status, Pending reason, party, time or note of one log entry (and the stage, for events) | Select the entry in the log table on the right and click **Edit this record**, or double-click it |
-| An extra entry, or an entry that is wrong as a whole | Select it in the log table and click **Delete this record**. The opening entry cannot be deleted |
+| An extra entry, or an entry that is wrong as a whole | Select it in the log table and click **Delete this record**. The opening entry cannot be deleted on its own |
+| A whole issue, test or event that should not exist | Select it in the list and click **Delete issue**, **Delete test** or **Delete event** (also in the right-click menu) |
 
 - **Right-click** in a list or log table to see every action available for that row.
 - After an entry is edited or deleted, the whole log is rebuilt: each entry's previous status equals the new status of the entry before it, the item's current status equals the last entry, and the timeline and time statistics are recalculated.
@@ -231,7 +236,8 @@ Saved data on the Issues, Runs, SAT and Events tabs can always be changed, in tw
 - The note of an entry is never rewritten automatically. For example, after changing the stage of an event's log entry, edit the `Stage: old → new` text in the same dialog yourself.
 - A test's result is not part of the log, so editing or deleting entries never changes it; use **Update status / result**. A test cannot become Closed without a result.
 - The previous status and the entry time cannot be edited directly: the previous status follows from the entry before, and the entry time is when the entry was actually typed in.
-- Issues, tests and events cannot be deleted; set one opened by mistake to Cancelled. Runs and retests can be deleted.
+- Deleting an issue, test or event removes it together with all of its log entries, and cannot be undone. The confirmation message names the item and says how many log entries go with it. Other data linked to it (for example a run or a SAT test linked to the issue) is not deleted; only the link is removed. If you only want to stop working on something but keep its history, set it to Cancelled instead.
+- Runs, retests, actions and probe cards can be deleted as well.
 
 ### Daily and weekly reports
 

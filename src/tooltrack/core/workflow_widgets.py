@@ -398,7 +398,7 @@ class DetailPanel(QWidget):
             return
         log = next(entry for entry in self._logs if entry["id"] == log_id)
         if log_id == self._logs[0]["id"]:
-            qh.info(self, tr("開立紀錄不能刪除"))
+            qh.info(self, tr("開立紀錄不能單獨刪除。要把整筆刪掉，請用清單上方的刪除按鈕。"))
             return
         text = tr("確定刪除這筆紀錄？\n\n{when}　{old} → {new}\n\n"
                   "狀態會依剩下的紀錄重新整理，時間統計也會重算。刪除後無法復原。").format(

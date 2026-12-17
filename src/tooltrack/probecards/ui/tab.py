@@ -89,14 +89,14 @@ class ProbeCardTab(QWidget):
 
         # ---- 換卡紀錄
         self.edit_log_button = QPushButton(tr("編輯這筆紀錄"))
-        self.undo_button = QPushButton(tr("復原這次換卡"))
+        self.delete_log_button = QPushButton(tr("刪除這筆紀錄"))
         self.all_logs_button = QPushButton(tr("看全部紀錄"))
         self.log_table = QTableWidget()
         qh.setup_table(self.log_table, [tr("時間"), tr("探針卡"), tr("動作"), tr("從"), tr("到"), tr("說明")],
                        [1.8, 1.3, 1, 1.1, 1.1, 2.6], store=cfg.column_widths, key="probecards.log")
         self.log_box = QGroupBox(tr("換卡紀錄"))
         log_layout = QVBoxLayout(self.log_box)
-        log_layout.addLayout(qh.button_row(self.edit_log_button, self.undo_button, self.all_logs_button))
+        log_layout.addLayout(qh.button_row(self.edit_log_button, self.delete_log_button, self.all_logs_button))
         log_layout.addWidget(self.log_table, 1)
 
         lower = QSplitter(Qt.Orientation.Horizontal)
@@ -123,7 +123,7 @@ class ProbeCardTab(QWidget):
         self.edit_card_button.clicked.connect(self.edit_card)
         self.delete_card_button.clicked.connect(self.delete_card)
         self.edit_log_button.clicked.connect(self.edit_log)
-        self.undo_button.clicked.connect(self.undo_move)
+        self.delete_log_button.clicked.connect(self.delete_log)
         self.all_logs_button.clicked.connect(lambda: self._show_history(("all", None)))
         self.log_table.itemSelectionChanged.connect(self._update_buttons)
         self.log_table.doubleClicked.connect(lambda _index: self.edit_log())
@@ -315,7 +315,7 @@ class ProbeCardTab(QWidget):
         self.edit_card_button.setEnabled(card is not None)
         self.delete_card_button.setEnabled(card is not None)
         self.edit_log_button.setEnabled(log is not None)
-        self.undo_button.setEnabled(bool(log and log["is_last"]))
+        self.delete_log_button.setEnabled(log is not None)
         self.all_logs_button.setEnabled(self._focus[0] != "all")
 
     def tool_actions(self) -> list[tuple]:
@@ -457,7 +457,13 @@ class ProbeCardTab(QWidget):
         if card is None:
             qh.info(self, tr("請先選一張探針卡"))
             return
-        if not qh.confirm(self, tr("確定刪除探針卡 {card}？刪除後無法復原。").format(card=card["card_no"])):
+        text = tr("確定刪除探針卡 {card}？刪除後無法復原。").format(card=card["card_no"])
+        if card["moves"]:
+            text += "\n" + tr("它的 {n} 筆換卡紀錄會一起刪除。只是不再使用的話，建議改用「編輯探針卡」停用，紀錄才會留著。").format(
+                n=card["moves"])
+        if card["tool_id"]:
+            text += "\n" + tr("這張卡現在裝在 {tool} 上，刪除後 {tool} 就沒有卡。").format(tool=card["tool_id"])
+        if not qh.confirm(self, text):
             return
 
         def run() -> None:
@@ -484,22 +490,25 @@ class ProbeCardTab(QWidget):
         with session_scope(self.Session) as s:
             service.edit_log(s, log_id, **values)
 
-    def undo_move(self) -> None:
+    def delete_log(self) -> None:
+        """刪除選到的換卡紀錄。最新的一筆刪掉後卡會回到之前的地方，先在確認訊息裡講清楚。"""
         log = self._log()
         if log is None:
             qh.info(self, tr("請先選一筆換卡紀錄"))
             return
-        if not log["is_last"]:
-            qh.info(self, tr("只能復原每張卡最新的一筆紀錄"))
-            return
-        back = log["from_tool_id"] or tr("閒置")
-        if not qh.confirm(self, tr("復原這次換卡？這筆紀錄會刪除，{card} 回到「{place}」。").format(
-                card=log["card_no"], place=back)):
+        text = tr("確定刪除這筆換卡紀錄？刪除後無法復原。\n\n{summary}").format(
+            summary=f"{log['card_no']}　{self._action(log)}　{log['from_tool_id'] or '－'} → {log['to_tool_id'] or '－'}")
+        if log["is_last"]:
+            text += "\n\n" + tr("這是 {card} 最新的一筆紀錄，刪除後它會回到「{place}」。").format(
+                card=log["card_no"], place=log["from_tool_id"] or tr("閒置"))
+        else:
+            text += "\n\n" + tr("{card} 其餘的紀錄會自動接起來，它現在的位置不變。").format(card=log["card_no"])
+        if not qh.confirm(self, text):
             return
 
         def run() -> None:
             with session_scope(self.Session) as s:
-                service.undo_last(s, log["card_id"])
+                service.delete_log(s, log["id"])
 
         qh.guarded(self, run)
         self.refresh()

@@ -13,10 +13,11 @@ from __future__ import annotations
 
 from typing import Callable, Iterable, Optional
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from . import timeutil
+from .db import Base
 from .errors import ValidationError
 from .i18n import tr
 from .models import Party, PartyType, PendingReason
@@ -280,6 +281,45 @@ class Workflow:
         session.delete(logs.pop(index))
         self._resync(session, item, logs, now or timeutil.now_iso())
         return logs[-1]
+
+    # ------------------------------------------------------------ 刪除整筆項目
+
+    def _references(self):  # noqa: ANN202
+        """其他資料表裡指向這種項目的欄位（例如跑貨紀錄的 issue_id），不含自己的紀錄表。"""
+        item_table = self.item_model.__table__
+        found = []
+        for table in Base.metadata.tables.values():
+            if table is self.log_model.__table__ or table is item_table:
+                continue
+            for column in table.columns:
+                if any(fk.column.table is item_table for fk in column.foreign_keys):
+                    found.append((table, column))
+        return found
+
+    def usage(self, session: Session, item_id: int) -> dict:
+        """刪除前給使用者看的數字：有幾筆狀態紀錄、有幾筆其他資料連結到它。"""
+        self.get(session, item_id)
+        links = sum(session.scalar(select(func.count()).select_from(table).where(column == item_id)) or 0
+                    for table, column in self._references())
+        return {"logs": len(self.logs(session, item_id)), "links": links}
+
+    def delete(self, session: Session, item_id: int) -> dict:
+        """刪除整筆項目，連同它的全部狀態紀錄。回傳 usage() 那樣的數字。
+
+        其他資料連結到它的（例如由它開立的跑貨紀錄）不會被刪除，只是把連結解除。
+        """
+        item = self.get(session, item_id)
+        counts = self.usage(session, item_id)
+        for table, column in self._references():
+            if not column.nullable and session.scalar(
+                    select(func.count()).select_from(table).where(column == item_id)):
+                raise ValidationError(tr("還有其他資料用到這一筆，不能刪除"))
+            session.execute(update(table).where(column == item_id).values({column.name: None}))
+        session.execute(delete(self.log_model).where(getattr(self.log_model, self.log_fk) == item_id))
+        session.delete(item)
+        session.flush()
+        session.expire_all()                   # 上面直接下 SQL 改了別的資料表，讓已經讀進來的物件重新讀取
+        return counts
 
     def undo_last(self, session: Session, item_id: int, now: Optional[str] = None):  # noqa: ANN201
         """刪除最後一筆紀錄，狀態、Pending 原因與對象退回上一筆紀錄的樣子。"""

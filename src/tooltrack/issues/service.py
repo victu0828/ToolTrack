@@ -96,6 +96,16 @@ def edit_log(session: Session, log_id: int, *, changed_at: Optional[str] = None,
                          pending_reason_id=pending_reason_id, party_id=party_id, now=now)
 
 
+def delete_usage(session: Session, issue_id: int) -> dict:
+    """刪除前的提醒用：這筆 issue 有幾筆狀態紀錄、有幾筆跑貨或 SAT 連結到它。"""
+    return flow.usage(session, issue_id)
+
+
+def delete_issue(session: Session, issue_id: int) -> dict:
+    """刪除整筆 issue 與它的全部狀態紀錄。連結到它的跑貨與 SAT 不會刪，只解除連結。"""
+    return flow.delete(session, issue_id)
+
+
 def delete_log(session: Session, log_id: int, now: Optional[str] = None) -> IssueLog:
     """刪除一筆紀錄（開立紀錄除外），狀態依剩下的紀錄重新整理。"""
     return flow.delete_log(session, log_id, now)

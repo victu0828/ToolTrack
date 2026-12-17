@@ -39,6 +39,18 @@ class TrackingView(TrackingViewBase):
     def select_hint(self) -> str:
         return tr("請先選一筆 issue")
 
+    def delete_label(self) -> str:
+        return tr("刪除 Issue")
+
+    def item_title(self, row: dict) -> str:
+        return f"{row['tool_id']}　{row['description']}"
+
+    def delete_usage(self, s, item_id: int) -> dict:  # noqa: ANN001
+        return service.delete_usage(s, item_id)
+
+    def delete_item(self, s, item_id: int) -> dict:  # noqa: ANN001
+        return service.delete_issue(s, item_id)
+
     def make_detail(self) -> IssueDetail:
         return IssueDetail(self.cfg, self.Session)
 

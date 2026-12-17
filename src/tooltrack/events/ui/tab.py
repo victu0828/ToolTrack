@@ -127,6 +127,18 @@ class EventTracking(TrackingViewBase):
     def select_hint(self) -> str:
         return tr("請先選一筆事件")
 
+    def delete_label(self) -> str:
+        return tr("刪除事件")
+
+    def item_title(self, row: dict) -> str:
+        return f"[{row['type']}] {row['title']}"
+
+    def delete_usage(self, s, item_id: int) -> dict:  # noqa: ANN001
+        return service.delete_usage(s, item_id)
+
+    def delete_item(self, s, item_id: int) -> dict:  # noqa: ANN001
+        return service.delete_event(s, item_id)
+
     def make_detail(self) -> EventDetail:
         return EventDetail(self.cfg, self.Session)
 

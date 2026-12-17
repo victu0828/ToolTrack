@@ -193,13 +193,27 @@ def test_retired_cards_leave_the_idle_list(session, cards):
     assert "PC-02" in service.idle_card_numbers(session)
 
 
-def test_only_cards_without_history_can_be_deleted(session, cards):
+def test_any_card_can_be_deleted_with_its_history(session, cards):
     service.mount(session, "T01", cards["PC-01"], changed_at=T2, now=NOW)
     service.unmount(session, cards["PC-01"], changed_at=T3, now=NOW)
-    with pytest.raises(ValidationError, match="已經有換卡紀錄，不能刪除"):
-        service.delete_card(session, cards["PC-01"])
-    service.delete_card(session, cards["PC-10"])                                # 打錯、從沒用過的可以刪
-    assert [c.card_no for c in session.scalars(select(ProbeCard).order_by(ProbeCard.card_no))] == ["PC-01", "PC-02"]
+    model = service.save_field(session, None, "型號")
+    service.update_card(session, cards["PC-01"], card_no="PC-01", values={model.id: "V93K"})
+    service.mount(session, "T02", cards["PC-02"], changed_at=T2, now=NOW)
+    session.commit()
+
+    removed = service.delete_card(session, cards["PC-01"])                      # 有紀錄的卡：連紀錄一起刪
+    assert removed == {"card_no": "PC-01", "tool_id": "", "moves": 2}
+    assert moves(session) == [("PC-02", "", "T02", T2)]                         # 別張卡的紀錄不受影響
+    assert session.scalars(select(ProbeCardValue)).all() == []
+
+    removed = service.delete_card(session, cards["PC-02"])                      # 還裝在機台上的卡：機台變成沒有卡
+    assert removed == {"card_no": "PC-02", "tool_id": "T02", "moves": 1}
+    assert where(session) == {"T01": "", "T02": ""} and session.scalars(select(ProbeCardLog)).all() == []
+    service.delete_card(session, cards["PC-10"])                                # 從沒用過的
+    assert session.scalars(select(ProbeCard)).all() == []
+    with pytest.raises(ValidationError, match="找不到這張探針卡"):
+        service.delete_card(session, cards["PC-10"])
+    service.create_card(session, card_no="PC-01")                               # 刪掉之後卡號可以重新使用
 
 
 def test_search_cards(session, cards):
@@ -265,3 +279,78 @@ def test_tools_are_listed_in_natural_order(session, cards):
     for tool in ("Tool10", "Tool2", "Tool1"):
         core.add_tool(session, tool)
     assert [row["tool_id"] for row in service.tool_rows(session)] == ["T01", "T02", "Tool1", "Tool2", "Tool10"]
+
+
+# ---------------------------------------------------------------- 刪除任何一筆換卡紀錄
+
+def chain(session, card_id):
+    """這張卡的紀錄，由舊到新：[(從, 到)]。"""
+    return [(row["from_tool_id"], row["to_tool_id"]) for row in reversed(service.history(session, card_id=card_id))]
+
+
+def test_deleting_the_latest_record_puts_the_card_back(session, cards):
+    service.mount(session, "T01", cards["PC-01"], changed_at=T1, now=NOW)
+    last = service.mount(session, "T02", cards["PC-01"], changed_at=T2, now=NOW)
+    result = service.delete_log(session, last.id)
+    assert result == {"card_no": "PC-01", "tool_id": "T01", "removed": 1}
+    assert where(session) == {"T01": "PC-01", "T02": ""} and chain(session, cards["PC-01"]) == [("", "T01")]
+    only = service.history(session, card_id=cards["PC-01"])[0]
+    service.delete_log(session, only["id"])                                     # 連第一筆也刪：回到閒置
+    assert service.idle_card_numbers(session) == ["PC-01", "PC-02", "PC-10"]
+    assert chain(session, cards["PC-01"]) == []
+
+
+def test_deleting_a_middle_record_joins_the_rest(session, cards):
+    core.add_tool(session, "T03")
+    service.mount(session, "T01", cards["PC-01"], changed_at=T1, now=NOW)       # 閒置 → T01
+    middle = service.mount(session, "T02", cards["PC-01"], changed_at=T2, now=NOW)   # T01 → T02
+    service.mount(session, "T03", cards["PC-01"], changed_at=T3, now=NOW)       # T02 → T03
+    result = service.delete_log(session, middle.id)
+    assert result == {"card_no": "PC-01", "tool_id": "T03", "removed": 1}
+    assert chain(session, cards["PC-01"]) == [("", "T01"), ("T01", "T03")]      # 後面那筆改成從 T01 接過來
+    assert where(session)["T03"] == "PC-01"                                     # 現在的位置不變
+
+
+def test_deleting_the_first_record_keeps_the_card_where_it_is(session, cards):
+    first = service.mount(session, "T01", cards["PC-01"], changed_at=T1, now=NOW)
+    service.mount(session, "T02", cards["PC-01"], changed_at=T2, now=NOW)
+    service.delete_log(session, first.id)
+    assert chain(session, cards["PC-01"]) == [("", "T02")] and where(session) == {"T01": "", "T02": "PC-01"}
+
+
+def test_a_move_that_becomes_no_move_is_dropped_too(session, cards):
+    service.mount(session, "T01", cards["PC-01"], changed_at=T1, now=NOW)       # 閒置 → T01
+    off = service.unmount(session, cards["PC-01"], changed_at=T2, now=NOW)      # T01 → 閒置
+    service.mount(session, "T01", cards["PC-01"], changed_at=T3, now=NOW)       # 閒置 → T01
+    result = service.delete_log(session, off.id)                                # 刪掉「卸下」：等於從沒離開過 T01
+    assert result == {"card_no": "PC-01", "tool_id": "T01", "removed": 2}
+    assert chain(session, cards["PC-01"]) == [("", "T01")] and where(session)["T01"] == "PC-01"
+    assert service.history(session, card_id=cards["PC-01"])[0]["changed_at"] == T1
+
+
+def test_delete_is_refused_when_the_card_would_land_on_a_busy_tool(session, cards):
+    service.mount(session, "T01", cards["PC-01"], changed_at=T1, now=NOW)
+    off = service.unmount(session, cards["PC-01"], changed_at=T2, now=NOW)
+    service.mount(session, "T01", cards["PC-02"], changed_at=T3, now=NOW)       # T01 後來裝了別張
+    session.commit()
+    with pytest.raises(ValidationError, match="刪除後 PC-01 應該回到 T01，但 T01 現在裝著 PC-02，請先卸下它"):
+        service.delete_log(session, off.id)
+    session.rollback()
+    assert chain(session, cards["PC-01"]) == [("", "T01"), ("T01", "")] and where(session)["T01"] == "PC-02"
+    with pytest.raises(ValidationError, match="找不到這筆換卡紀錄"):
+        service.delete_log(session, 999)
+
+
+def test_deleting_one_cards_record_leaves_other_cards_alone(session, cards):
+    service.mount(session, "T01", cards["PC-01"], changed_at=T1, now=NOW)
+    service.mount(session, "T01", cards["PC-02"], changed_at=T2, now=NOW)       # PC-01 被換下來
+    session.commit()
+    swapped_out = service.history(session, card_id=cards["PC-01"])[0]
+    with pytest.raises(ValidationError, match="T01 現在裝著 PC-02"):             # PC-01 想回 T01，但 T01 有 PC-02
+        service.delete_log(session, swapped_out["id"])
+    session.rollback()
+    mounted = service.history(session, card_id=cards["PC-02"])[0]
+    service.delete_log(session, mounted["id"])                                  # 刪掉 PC-02 的裝上：T01 空出來
+    assert where(session)["T01"] == "" and chain(session, cards["PC-01"]) == [("", "T01"), ("T01", "")]
+    service.delete_log(session, swapped_out["id"])                              # 這時 PC-01 就能回去了
+    assert where(session)["T01"] == "PC-01" and chain(session, cards["PC-01"]) == [("", "T01")]

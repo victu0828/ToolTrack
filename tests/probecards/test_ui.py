@@ -314,22 +314,18 @@ def test_mounted_card_can_be_edited_from_the_tool_row_but_not_retired(tab, Sessi
     assert "探針卡 PC-02 還裝在 T01 上，請先卸下再停用" in dialogs["warn"][-1]
 
 
-def test_delete_only_unused_cards(tab, Session, cards, monkeypatch, dialogs):
+def test_delete_an_unused_card(tab, Session, cards, monkeypatch, dialogs):
     tab.delete_card()
     assert "請先選一張探針卡" in dialogs["info"][-1]
     tab.select_card(cards["PC-10"])
     asked = []
-    monkeypatch.setattr(qh, "confirm", lambda parent, text: asked.append(text) or True)
+    monkeypatch.setattr(qh, "confirm", lambda parent, text: asked.append(text) or False)
     tab.delete_card_button.click()
-    assert "PC-10" in asked[0] and idle(Session) == ["PC-01", "PC-02"]
-
-    mount(Session, "T01", cards["PC-01"])
-    with session_scope(Session) as s:
-        service.unmount(s, cards["PC-01"], changed_at=T3, now="2026-12-15T00:00:00Z")
-    tab.refresh()
-    tab.select_card(cards["PC-01"])
-    tab.delete_card()
-    assert "已經有換卡紀錄，不能刪除" in dialogs["warn"][-1] and "PC-01" in idle(Session)
+    assert "PC-10" in asked[0] and "換卡紀錄" not in asked[0]            # 沒有紀錄的卡，不用多提醒
+    assert idle(Session) == ["PC-01", "PC-02", "PC-10"]               # 按「否」：沒刪
+    monkeypatch.setattr(qh, "confirm", lambda parent, text: True)
+    tab.delete_card_button.click()
+    assert idle(Session) == ["PC-01", "PC-02"]
 
 
 # ---------------------------------------------------------------- 換卡紀錄
@@ -380,35 +376,56 @@ def test_edit_a_change_record(tab, moved, Session, auto_dialog, dialogs):
     assert "時間不可晚於這張卡的後一筆紀錄" in dialogs["warn"][-1]
 
 
-def test_undo_only_the_latest_move_of_a_card(tab, moved, Session, monkeypatch, dialogs):
-    tab.select_tool("T01")
-    tab.log_table.selectRow(1)                                # 舊的那一筆
-    assert not tab.undo_button.isEnabled()
-    tab.undo_move()
-    assert "只能復原每張卡最新的一筆紀錄" in dialogs["info"][-1]
-    tab.log_table.selectRow(0)                                # PC-01：T01 → T02
-    assert tab.undo_button.isEnabled()
+def test_delete_any_change_record(tab, moved, Session, monkeypatch, dialogs):
+    tab.delete_log()
+    assert "請先選一筆換卡紀錄" in dialogs["info"][-1]
     asked = []
     monkeypatch.setattr(qh, "confirm", lambda parent, text: asked.append(text) or True)
-    tab.undo_button.click()
-    assert "PC-01 回到「T01」" in asked[0]
-    assert where(Session) == {"T01": "PC-01", "T02": ""}
-    assert tab.log_box.title() == "T01 的換卡紀錄（1 筆）"
 
-    qh.select_combo(tab.view_combo, service.VIEW_ALL)         # PC-02 想回 T02：T02 是空的，可以
-    tab.select_card(moved["PC-02"])
-    tab.log_table.selectRow(0)
-    tab.undo_move()
-    assert where(Session) == {"T01": "PC-01", "T02": "PC-02"}
+    tab.select_tool("T01")
+    tab.log_table.selectRow(1)                                # PC-01 的第一筆（裝上 T01），不是最新的
+    assert tab.delete_log_button.isEnabled()                  # 任何一筆都可以刪
+    tab.delete_log_button.click()
+    assert "PC-01" in asked[0] and "其餘的紀錄會自動接起來，它現在的位置不變" in asked[0]
+    assert where(Session) == {"T01": "", "T02": "PC-01"}      # 位置沒變
+    with session_scope(Session) as s:
+        left = service.history(s, card_id=moved["PC-01"])
+    assert [(r["from_tool_id"], r["to_tool_id"]) for r in left] == [("", "T02")]     # 剩下那筆改成從閒置裝上
+
+    tab.select_tool("T02")
+    tab.log_table.selectRow(0)                                # PC-01 最新的一筆
+    tab.delete_log_button.click()
+    assert "這是 PC-01 最新的一筆紀錄，刪除後它會回到「閒置」" in asked[1]
+    assert where(Session) == {"T01": "", "T02": ""} and "PC-01" in tab.idle_label.text()
 
 
-def test_undo_refused_when_the_tool_is_taken(tab, moved, Session, dialogs):
+def test_delete_record_can_be_declined_or_refused(tab, moved, Session, monkeypatch, dialogs):
     qh.select_combo(tab.view_combo, service.VIEW_ALL)
     tab.select_card(moved["PC-02"])                           # PC-02 原本在 T02，現在 T02 裝著 PC-01
     tab.log_table.selectRow(0)
-    tab.undo_move()
-    assert "T02 現在裝著 PC-01，請先卸下它才能復原" in dialogs["warn"][-1]
-    assert where(Session)["T02"] == "PC-01"
+    monkeypatch.setattr(qh, "confirm", lambda parent, text: False)
+    tab.delete_log()
+    assert tab.log_box.title() == "PC-02 的換卡紀錄（2 筆）"   # 按「否」：沒刪
+    monkeypatch.setattr(qh, "confirm", lambda parent, text: True)
+    tab.delete_log()
+    assert "刪除後 PC-02 應該回到 T02，但 T02 現在裝著 PC-01，請先卸下它" in dialogs["warn"][-1]
+    assert where(Session)["T02"] == "PC-01" and tab.log_box.title() == "PC-02 的換卡紀錄（2 筆）"
+
+
+def test_delete_a_card_with_history_or_still_mounted(tab, moved, Session, monkeypatch):
+    asked = []
+    monkeypatch.setattr(qh, "confirm", lambda parent, text: asked.append(text) or True)
+    qh.select_combo(tab.view_combo, service.VIEW_ALL)
+    tab.select_card(moved["PC-02"])                           # 閒置、有 2 筆紀錄
+    tab.delete_card_button.click()
+    assert "PC-02" in asked[0] and "2 筆換卡紀錄會一起刪除" in asked[0] and "停用" in asked[0]
+    assert "PC-02" not in idle(Session)
+
+    tab.select_card(moved["PC-01"])                           # 還裝在 T02 上
+    tab.delete_card()
+    assert "這張卡現在裝在 T02 上，刪除後 T02 就沒有卡" in asked[1]
+    assert where(Session) == {"T01": "", "T02": ""} and tab.log_box.title() == "全部換卡紀錄（0 筆）"
+    assert [row[0] for row in table(tab.card_table)] == ["PC-10"]
 
 
 # ---------------------------------------------------------------- 自訂欄位、排序、匯出

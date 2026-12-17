@@ -589,8 +589,6 @@ EN: dict[str, str] = {
     "還沒有探針卡 {card} 的資料": "There is no probe card {card} yet.",
     "探針卡號 {card} 已經存在": "Probe card {card} already exists.",
     "探針卡 {card} 還裝在 {tool} 上，請先卸下再停用": "Probe card {card} is still on {tool}. Remove it before retiring it.",
-    "探針卡 {card} 已經有換卡紀錄，不能刪除；不再使用的話請改成停用":
-        "Probe card {card} has change records and cannot be deleted. Retire it instead if it is no longer used.",
     "時間不可早於探針卡 {card} 的上一筆換卡紀錄": "The time cannot be earlier than the last change record of probe card {card}.",
     "探針卡 {card} 已停用，不能裝上機台": "Probe card {card} is retired and cannot be mounted.",
     "探針卡 {card} 已經裝在 {tool} 上": "Probe card {card} is already on {tool}.",
@@ -621,7 +619,6 @@ EN: dict[str, str] = {
     "新增探針卡…": "New probe card…",
     "刪除探針卡": "Delete probe card",
     "探針卡": "Probe card",
-    "復原這次換卡": "Undo this change",
     "看全部紀錄": "Show all records",
     "換卡紀錄": "Card change records",
     "裝上時間": "Mounted at",
@@ -643,7 +640,6 @@ EN: dict[str, str] = {
     "沒有變更": "Nothing was changed.",
     "請先選一張探針卡": "Select a probe card first.",
     "請先選一筆換卡紀錄": "Select a change record first.",
-    "只能復原每張卡最新的一筆紀錄": "Only the latest record of each card can be undone.",
     "裝機中": "Mounted",
     "{name} 的換卡紀錄": "Card change records of {name}",
     "{title}（{n} 筆）": "{title} ({n})",
@@ -651,9 +647,29 @@ EN: dict[str, str] = {
     "閒置探針卡 {n} 張：{cards}": "Idle probe cards ({n}): {cards}",
     "{tool} 上沒有探針卡": "{tool} has no probe card.",
     "確定刪除探針卡 {card}？刪除後無法復原。": "Delete probe card {card}? This cannot be undone.",
-    "復原這次換卡？這筆紀錄會刪除，{card} 回到「{place}」。":
-        "Undo this change? The record is deleted and {card} goes back to \"{place}\".",
     "還沒有探針卡 {card} 的資料。\n要新增這張卡，並裝到 {tool} 上嗎？":
         "There is no probe card {card} yet.\nAdd this card and mount it on {tool}?",
     "、": ", ",
+    # ---- 0.5.6：刪除
+    "刪除 Issue": "Delete issue",
+    "刪除測試": "Delete test",
+    "刪除事件": "Delete event",
+    "還有其他資料用到這一筆，不能刪除": "Other data still depends on this record, so it cannot be deleted.",
+    "確定要{action}？\n\n#{id}\u3000{title}\n\n它的 {n} 筆狀態紀錄會一起刪除，刪除後無法復原。":
+        "{action}?\n\n#{id}  {title}\n\nIts {n} status records are deleted with it. This cannot be undone.",
+    "另外有 {n} 筆其他資料連結到它，那些資料不會被刪除，只會解除連結。":
+        "{n} other records are linked to it. They are not deleted; only the link is removed.",
+    "刪除後 {card} 應該回到 {tool}，但 {tool} 現在裝著 {other}，請先卸下它":
+        "After the deletion {card} would be back on {tool}, but {tool} now holds {other}. Remove that card first.",
+    "確定刪除這筆換卡紀錄？刪除後無法復原。\n\n{summary}": "Delete this change record? This cannot be undone.\n\n{summary}",
+    "它的 {n} 筆換卡紀錄會一起刪除。只是不再使用的話，建議改用「編輯探針卡」停用，紀錄才會留著。":
+        "Its {n} change records are deleted with it. If the card is just no longer used, retire it under "
+        "Edit probe card instead, so the records are kept.",
+    "這張卡現在裝在 {tool} 上，刪除後 {tool} 就沒有卡。": "This card is on {tool} now. After the deletion {tool} has no card.",
+    "這是 {card} 最新的一筆紀錄，刪除後它會回到「{place}」。":
+        "This is the latest record of {card}. After the deletion the card goes back to \"{place}\".",
+    "{card} 其餘的紀錄會自動接起來，它現在的位置不變。":
+        "The remaining records of {card} are joined up automatically. Its current location does not change.",
+    "開立紀錄不能單獨刪除。要把整筆刪掉，請用清單上方的刪除按鈕。":
+        "The opening record cannot be deleted on its own. To delete the whole item, use the delete button above the list.",
 }

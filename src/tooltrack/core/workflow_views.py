@@ -73,6 +73,7 @@ class TrackingViewBase(QWidget):
         self.new_button = QPushButton(self.new_label())
         self.edit_button = QPushButton(tr("編輯內容"))
         self.status_button = QPushButton(self.status_label())
+        self.delete_button = QPushButton(self.delete_label())
         self.export_button = QPushButton(tr("匯出"))
         self.refresh_button = QPushButton(tr("重新整理"))
 
@@ -101,8 +102,8 @@ class TrackingViewBase(QWidget):
         layout.addLayout(filters)
         self._extra_buttons = self.extra_buttons()
         layout.addLayout(qh.button_row(self.new_button, *self.buttons_after_new(), self.edit_button,
-                                       self.status_button, *self._extra_buttons, self.export_button,
-                                       self.refresh_button))
+                                       self.status_button, *self._extra_buttons, self.delete_button,
+                                       self.export_button, self.refresh_button))
         layout.addWidget(splitter, 1)
 
         self.view_combo.currentIndexChanged.connect(self._view_changed)
@@ -118,6 +119,7 @@ class TrackingViewBase(QWidget):
         self.new_button.clicked.connect(lambda: self.new_item())
         self.edit_button.clicked.connect(self.edit_item)
         self.status_button.clicked.connect(self.change_status)
+        self.delete_button.clicked.connect(self.delete_current)
         self.export_button.clicked.connect(self.export)
         self.refresh_button.clicked.connect(self.refresh)
         self.detail.changed.connect(self.refresh)
@@ -136,6 +138,10 @@ class TrackingViewBase(QWidget):
     def new_item(self): raise NotImplementedError                           # noqa: ANN201
     def edit_item(self) -> None: raise NotImplementedError
     def apply_status(self, s, item_id: int, values: dict) -> None: raise NotImplementedError   # noqa: ANN001
+    def delete_label(self) -> str: raise NotImplementedError                # 「刪除 Issue」
+    def item_title(self, row: dict) -> str: raise NotImplementedError       # 刪除前給使用者確認的那一行文字
+    def delete_usage(self, s, item_id: int) -> dict: raise NotImplementedError   # noqa: ANN001
+    def delete_item(self, s, item_id: int) -> dict: raise NotImplementedError    # noqa: ANN001
 
     def status_label(self) -> str:
         return tr("更新狀態／進度")
@@ -270,7 +276,32 @@ class TrackingViewBase(QWidget):
         if self.current_item_id() is None:
             return [new]
         return [(tr("編輯內容"), self.edit_item), (self.status_label(), self.change_status),
-                *[(button.text(), button.click) for button in self._extra_buttons], (None, None), new]
+                *[(button.text(), button.click) for button in self._extra_buttons],
+                (self.delete_label(), self.delete_current), (None, None), new]
+
+    def delete_current(self) -> None:
+        """刪除選到的那一筆，連同它的狀態紀錄。先說清楚會刪掉什麼，確認後才做。"""
+        row = self.current_row()
+        if row is None:
+            return
+        with session_scope(self.Session) as s:
+            usage = self.delete_usage(s, row["id"])
+        text = tr("確定要{action}？\n\n#{id}　{title}\n\n它的 {n} 筆狀態紀錄會一起刪除，刪除後無法復原。").format(
+            action=self.delete_label(), id=row["id"], title=" ".join(self.item_title(row).split())[:80],
+            n=usage["logs"])
+        if usage["links"]:
+            text += "\n" + tr("另外有 {n} 筆其他資料連結到它，那些資料不會被刪除，只會解除連結。").format(n=usage["links"])
+        if not qh.confirm(self, text):
+            return
+
+        def run() -> None:
+            with session_scope(self.Session) as s:
+                self.delete_item(s, row["id"])
+
+        ok, _result = qh.guarded(self, run)
+        self.refresh()
+        if ok:
+            self.changed.emit()
 
     def change_status(self) -> None:
         row = self.current_row()

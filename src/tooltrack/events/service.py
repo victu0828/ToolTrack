@@ -247,6 +247,15 @@ def edit_log(session: Session, log_id: int, *, changed_at: Optional[str] = None,
     return log
 
 
+def delete_usage(session: Session, event_id: int) -> dict:
+    return flow.usage(session, event_id)
+
+
+def delete_event(session: Session, event_id: int) -> dict:
+    """刪除整筆事件與它的全部狀態紀錄。"""
+    return flow.delete(session, event_id)
+
+
 def delete_log(session: Session, log_id: int, now: Optional[str] = None) -> EventLog:
     """刪除一筆紀錄（開立紀錄除外），狀態與階段依剩下的紀錄重新整理。"""
     last = flow.delete_log(session, log_id, now)
