@@ -11,7 +11,7 @@ A single-user Windows desktop application. All data lives in one SQLite file on 
 | SAT | SAT, qualification, verification and other test cases, each tracked to a status and a result |
 | Events | Work that is not tied to one tool, such as waiting for front-end wafers before production or preparing a new tool for move-in |
 | Actions | A to-do list, one line per task, with your own categories and fields |
-| Probe Cards | Which probe card is on which tool, which cards are idle, and the history of card changes |
+| Probe Cards | Which probe card is on which tool, which cards are idle, and the history of card changes (formerly a separate record sheet, merged in 0.5.5) |
 
 The interface is available in Traditional Chinese (default) and English; switch under **File → Settings → General**.
 
@@ -190,6 +190,8 @@ A simple to-do list, one line per task.
 ### Probe Cards
 
 Records which probe card is on which tool. The tab is organized by tool.
+
+> **Note:** the probe card record sheet used to be kept separately, as a standalone record outside this tool. As of version 0.5.5 it is merged into ToolTrack and kept on this tab.
 
 **Tools table (top).** One row per tool, taken from the tools you set up in Settings, showing the card that is mounted now.
 
